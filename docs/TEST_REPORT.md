@@ -2,6 +2,18 @@
 
 ## Phase 2 — 2026-12-20
 
+Code0 supplied one LOW-confidence review finding in the sign-in controller. It was verified and fixed during the follow-up below; Code0 did not provide test output in the supplied summary.
+
+### Code0 concurrent sign-in finding follow-up — 2026-12-20
+
+| Command | Actual result |
+| --- | --- |
+| `npm.cmd test` | PASS: 56 tests in 3 files (46 server, 10 client), Vitest 5.1.2 |
+| `npm.cmd run lint` | PASS: client/server source and tests |
+| `npm.cmd run format:check` | PASS after formatting auth/session changes |
+
+Added three real MongoDB-backed cases: sequential sign-in rotates an existing session and invalidates its old JWT; concurrent requests using the same cookie leave exactly one accepted token version; stale old-cookie logout cannot remove a just-rotated session. The session row's atomic replacement is the single-document race arbiter. Separate browser/device cookies retain independent sessions. Both concurrent responses may be sent, but the version that wins the final database replacement is the one accepted by `/auth/me`.
+
 | Command/check | Actual result |
 | --- | --- |
 | `npm.cmd test` | PASS: 53 tests in 3 files (43 server, 10 client), Vitest 5.1.2 |

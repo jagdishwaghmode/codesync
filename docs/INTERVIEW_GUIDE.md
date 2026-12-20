@@ -14,7 +14,7 @@ A form calls Axios in `client/src/services/api.js`. The browser includes its htt
 
 Login compares the password, creates a Session row, and signs an eight-hour JWT with a random session ID. JWT verification pins HS256, issuer, and audience, then checks that Session and User still exist and the session has not expired. The cookie is httpOnly so client JavaScript does not read it; HTTPS production adds Secure and the `__Host-` prefix. HttpOnly does not prevent CSRF, so every mutation also requires the exact configured Origin.
 
-Logout deletes the session and expires the cookie. A previously copied JWT no longer works because the session row is missing. Active sockets for that session are disconnected. No tokens are stored in browser localStorage.
+Logout removes the session only when its observed token version still matches and expires the cookie. A previously copied JWT no longer works because its session/version is no longer present. Active sockets for that session are disconnected. Repeated sign-in from a browser rotates the session row using a new version. Replacing one MongoDB document is atomic; if two requests using the same old cookie race, only the last version remains valid. A stale logout cannot delete that newer version. Separate browser/device sessions remain independent. No tokens are stored in browser localStorage.
 
 ## Authorization and database relationships
 

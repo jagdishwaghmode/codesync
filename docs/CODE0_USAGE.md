@@ -19,17 +19,19 @@ Code0 must be used inside VS Code. Records distinguish user-supplied Code0 feedb
 
 ## Activity 2 — Authentication and authorization
 
-- Status: **PENDING**
-- Date and stage: pending
-- Actual prompt submitted to Code0: pending
-- Code0 suggestion or generated change: pending
-- Files affected: pending
-- Independent review: pending
-- Accepted, rejected, or modified changes: pending
-- Verification commands or manual checks: pending
-- Actual test results: pending
-- Final outcome: pending
-- Screenshot reference: pending
+- Status: **FEEDBACK RECEIVED; finding confirmed, fixed, and regression-tested**
+- Date and stage: user supplied Code0 security review 2026-12-20 during Phase 2. Exact Code0 prompt/session time was not included.
+- Actual prompt submitted to Code0: not included in supplied feedback; do not claim the suggested prompt was used verbatim.
+- Code0 suggestion or generated change: user supplied security review preserved in [CODE0_AUTH_REVIEW.txt](CODE0_AUTH_REVIEW.txt). One LOW finding (7/10 confidence): concurrent sign-ins using the same existing cookie could leave both new sessions live because the prior session was deleted after the new session was created.
+- Files affected by remediation: server/src/controllers/auth.controller.js, server/src/services/auth.service.js, server/src/models/session.model.js, server/tests/phase2.test.js; this record and docs/TEST_REPORT.md.
+- Independent review: confirmed the old controller created a fresh session for each request before deleting the previous cookie's session. Separate browser/device sessions are intended, so remediation scopes to reuse of a specific existing signed cookie.
+- Accepted: rotate one session slot atomically with a versioned JWT; old token and previous version stop authenticating after the single-document replacement. Guard old-token logout with the observed token version so it cannot remove a newer login. Existing sockets for the replaced session are disconnected.
+- Verification: `npm.cmd test` and `npm.cmd run lint` after adding sequential rotation, same-cookie concurrent login, and stale-logout regression cases.
+- Actual test results: 46 total tests passed (36 Phase 2 server integration tests plus 6 schema-index server tests; 10 client tests). ESLint passed for source and tests. See [TEST_REPORT.md](TEST_REPORT.md).
+- Final outcome: Code0's LOW finding was confirmed and fixed. Concurrent same-cookie login requests may both receive a cookie response, but only the final atomic version remains valid; this provides one active session for that browser cookie without affecting other devices.
+- Screenshot reference: none supplied; text review is retained.
+
+Code0 review summary and confidence/severity wording are preserved in [CODE0_AUTH_REVIEW.txt](CODE0_AUTH_REVIEW.txt).
 
 ### Suggested checkpoint 2 prompt (not yet submitted/verified)
 

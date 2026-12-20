@@ -2,14 +2,9 @@ import { cookieOptions } from '../middleware/security.js';
 
 export function authController(auth, config) {
   const signIn = (method, status) => async (req, res) => {
-    const result = await auth[method](req.validated.body);
-    // Signing in again replaces this browser's previous session.
-    try {
-      const previous = await auth.authenticate(req.cookies[config.cookieName]);
-      await auth.logout(previous.sessionId);
-      req.app.locals.io?.in(`session:${previous.sessionId}`).disconnectSockets(true);
-    } catch (error) {
-      if (error.status !== 401) throw error;
+    const result = await auth[method](req.validated.body, req.cookies[config.cookieName]);
+    if (result.replacedSessionId) {
+      req.app.locals.io?.in(`session:${result.replacedSessionId}`).disconnectSockets(true);
     }
     res.cookie(config.cookieName, result.token, {
       ...cookieOptions(config),
@@ -22,7 +17,7 @@ export function authController(auth, config) {
     login: signIn('login', 200),
     me: (req, res) => res.json({ success: true, data: req.auth.user }),
     logout: async (req, res) => {
-      await auth.logout(req.auth.sessionId);
+      await auth.logout(req.auth.sessionId, req.auth.tokenVersion);
       req.app.locals.io?.in(`session:${req.auth.sessionId}`).disconnectSockets(true);
       res.clearCookie(config.cookieName, cookieOptions(config));
       res.status(204).end();

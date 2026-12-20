@@ -139,6 +139,44 @@ describe('authentication and request security', () => {
     const cookie = login.headers['set-cookie'][0].split(';')[0];
     expect((await api('get', '/api/auth/me', cookie)).body.data.id).toBe(accounts.owner.user.id);
   });
+  it('atomically rotates the session slot for sequential sign-ins and invalidates the old token', async () => {
+    const first = await register();
+    const firstCookie = first.headers['set-cookie'][0].split(';')[0];
+    const firstClaims = jwt.decode(firstCookie.split('=')[1]);
+    const second = await api('post', '/api/auth/login', firstCookie).send({
+      email: first.body.data.email,
+      password,
+    });
+    const secondCookie = second.headers['set-cookie'][0].split(';')[0];
+    const secondClaims = jwt.decode(secondCookie.split('=')[1]);
+    expect(secondClaims.jti).toBe(firstClaims.jti);
+    expect(secondClaims.version).not.toBe(firstClaims.version);
+    expect((await api('get', '/api/auth/me', firstCookie)).status).toBe(401);
+    expect((await api('get', '/api/auth/me', secondCookie)).status).toBe(200);
+    expect(await Session.countDocuments({ _id: firstClaims.jti })).toBe(1);
+  });
+  it('makes concurrent sign-ins on one cookie race to exactly one valid token', async () => {
+    const first = await register();
+    const cookie = first.headers['set-cookie'][0].split(';')[0];
+    const login = () =>
+      api('post', '/api/auth/login', cookie).send({ email: first.body.data.email, password });
+    const results = await Promise.all([login(), login()]);
+    expect(results.map(({ status }) => status)).toEqual([200, 200]);
+    const cookies = results.map(({ headers }) => headers['set-cookie'][0].split(';')[0]);
+    const responses = await Promise.all(cookies.map((value) => api('get', '/api/auth/me', value)));
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 401]);
+  });
+  it('does not let an old logout remove a concurrently rotated session', async () => {
+    const first = await register();
+    const oldCookie = first.headers['set-cookie'][0].split(';')[0];
+    const result = await api('post', '/api/auth/login', oldCookie).send({
+      email: first.body.data.email,
+      password,
+    });
+    const newCookie = result.headers['set-cookie'][0].split(';')[0];
+    await api('post', '/api/auth/logout', oldCookie).send({});
+    expect((await api('get', '/api/auth/me', newCookie)).status).toBe(200);
+  });
   it('returns the same error for a missing account and wrong password', async () => {
     const wrong = await api('post', '/api/auth/login').send({
       email: 'owner@example.com',
