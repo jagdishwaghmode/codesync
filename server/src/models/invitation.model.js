@@ -8,5 +8,6 @@ const invitationSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   revokedAt: { type: Date, default: null },
 }, { timestamps: true });
+invitationSchema.index({ workspaceId: 1, revokedAt: 1, expiresAt: 1 });
 
 export const Invitation = mongoose.model('Invitation', invitationSchema);

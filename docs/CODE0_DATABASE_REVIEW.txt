@@ -1,0 +1,134 @@
+I’ll map the documented relationships against the actual Mongoose schemas and call out enforcement gaps with exact file locations.
+
+
+Ran Code0 agent skills list
+
+Found files matching
+server/src/models/**
+
+Ran view · 8 calls
+Thought for 1s
+
+Ran rg
+WorkspaceMember|Workspace|Invitation|parentId|d…
+
+Found files matching
+server/src/**/*.{js,json}
+
+Ran rg
+Mongoose|MongoDB|WorkspaceMember|Invitation|par…
+
+Ran Run dynamic workflow
+noop
+no result
+Thought for 1s
+
+Ran view · 4 calls
+
+Ran Run dynamic workflow
+noop
+no result
+Thought for 23s
+Overall Assessment
+The initial schema is a reasonable starting point, but authorization and deletion must be enforced by services with transactions. MongoDB/Mongoose does not enforce cross-document relationships or owner invariants.
+
+Relationships
+User: Referenced by workspaces, memberships, files, invitations, messages, and executions. Most relationships are missing cascade behavior.
+Workspace: Has an owner reference plus WorkspaceMember rows. The architecture currently duplicates ownership data, creating drift risk.
+WorkspaceMember: Correct authorization entity, with { workspaceId, userId } uniqueness and role enumeration.
+File: Uses workspaceId and parentId references. Cross-workspace and folder/cycle integrity are not guaranteed.
+Invitation: Linked to a workspace and creator, but cannot identify the intended recipient or record acceptance.
+Message: Stores only workspace and sender references; sender membership must be validated by authorization services.
+Execution: Links workspace, file, and user, but no database mechanism ensures the file and user belong to that workspace.
+Exact locations:
+
+server/src/models/workspace.model.js:5
+server/src/models/workspace-member.model.js:3-6
+server/src/models/file.model.js:4-6
+server/src/models/invitation.model.js:3-7
+server/src/models/message.model.js:3-5
+server/src/models/execution.model.js:3-6
+Authorization and Ownership
+The owner reference and owner membership can diverge because neither schema enforces the same owner ID.
+
+Recommended invariant:
+
+Workspace creation creates the workspace and an owner membership atomically.
+Owner transfer updates both Workspace.owner and WorkspaceMember.role atomically.
+Only one workspace owner is permitted.
+A final owner cannot be removed or demoted while retaining the workspace.
+A partial unique owner index would help:
+
+jsworkspaceMemberSchema.index(
+  { workspaceId: 1, role: 1 },
+  { unique: true, partialFilterExpression: { role: 'owner' } }
+);
+This does not guarantee every workspace has an owner, so owner creation and transfer still need transaction logic in WorkspaceMember/Workspace services.
+
+A reverse membership index is also useful:
+
+{ userId: 1, workspaceId: 1 }
+WorkspaceMember file: server/src/models/workspace-member.model.js:11
+Index Assessment
+Requirement	Status	Recommendation
+Unique email	Correct	email in user.model.js:4 creates a unique index and normalizes before validation.
+Unique membership	Correct	Compound unique index in workspace-member.model.js:11.
+Unique sibling names	Correct, with caveats	Index in file.model.js:13 prevents exact duplicate names in the same parent/workspace.
+Message history	Correct	{ workspaceId: 1, createdAt: -1 } in message.model.js:10 is appropriate. Remove the redundant standalone workspace index.
+Invitation lookup	Correct lookup, incomplete lifecycle	Token uniqueness is correct in invitation.model.js:4; add pending-workspace and expiry indexes.
+Execution history	Minimal	Workspace history is covered, but file and user history need targeted indexes.
+For execution history, add:
+
+{ workspaceId: 1, fileId: 1, createdAt: -1 }
+{ workspaceId: 1, userId: 1, createdAt: -1 }
+Exact file: server/src/models/execution.model.js:13
+
+The invitation TTL index is valid, but TTL deletion is eventual. Authentication/workspace services must still explicitly reject expiresAt <= now and revokedAt != null.
+
+File Hierarchy Integrity
+The sibling-name index does not validate that:
+
+parentId belongs to the same workspace.
+parentId refers to a folder, not a file.
+A move cannot create a cycle.
+A file is not self-parented.
+Deleted or replaced parents are not reused.
+These checks require service-level validation and transactions. The exact fix belongs in file services, with supporting schema changes in server/src/models/file.model.js.
+
+For safe folder moves and deletion, add a lifecycle state such as deletedAt rather than immediately deleting descendants. This prevents dangling references during cleanup.
+
+If name uniqueness should be case-insensitive, add a normalized nameKey and index it with workspaceId and parentId. Otherwise the current exact-name index is correct.
+
+Workspace Deletion and Invitation Acceptance Risks
+Workspace deletion would currently orphan:
+
+Members
+Files
+Messages
+Executions
+Invitations
+The workspace, member, file, and historical collections have no cascade behavior. Deletion must use a MongoDB replica-set transaction and remove or soft-delete all associated records atomically. MongoDB standalone deployments cannot provide multi-document transaction guarantees.
+
+Recommended minimal lifecycle field:
+
+deletedAt: Date on Workspace
+Optionally deletedAt: Date on File
+Deletion services should block new writes, snapshot or export required data, soft-delete descendants, and finally remove records according to retention requirements.
+
+Invitation acceptance has no acceptance state or recipient binding. A valid token can be reused until expiry, and the schema does not provide an atomic “consume invitation” operation.
+
+Before implementing invitations:
+
+Store the intended email or invitedUserId.
+Add acceptedAt, acceptedBy, and optionally revokedAt semantics.
+Accept in a transaction: validate token, expiry, and recipient; create/upsert the member; mark the invitation accepted.
+Enforce one unique membership with the existing compound index.
+Do not delete the invitation only from the TTL monitor; application logic must mark it consumed.
+Minimal Pre-Implementation Changes
+Add a reverse userId + workspaceId member index.
+Add a partial unique owner index or guarantee owner uniqueness in workspace services.
+Add invitation lifecycle fields and an indexed workspace lookup.
+Add execution indexes for file and user histories.
+Remove or reconsider the redundant standalone message workspace index.
+Document that workspace deletion, file moves, and invitation acceptance require transactions and service-level validation.
+No authentication or collaboration code is needed for these schema decisions. Update docs/ARCHITECTURE.md to state these invariants explicitly if they remain an implementation contract.

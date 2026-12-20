@@ -6,7 +6,9 @@
 - [x] Define a modular client/server workspace structure.
 - [x] Create environment templates and security-oriented HTTP bootstrap.
 - [x] Define initial Mongoose schema models and critical indexes.
-- [ ] Obtain Code0 database-architecture review (Checkpoint 1).
+- [x] Receive and preserve Code0 database-architecture feedback.
+- [x] Review recommendations, apply scoped index changes, and verify with 6 MongoDB tests.
+- [ ] Complete Checkpoint 1: confirm the actual submitted prompt and developer's independent review.
 
 ## Subsequent phases
 
