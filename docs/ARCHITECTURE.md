@@ -1,6 +1,6 @@
 # Architecture
 
-CodeSync is a two-package MERN workspace. The React/Vite client calls an Express API over HTTPS and creates authenticated Socket.IO connections for live workspace collaboration. Express services own authorization and business rules; Mongoose models own persistence. A future `collaboration` service will apply Yjs binary updates to each file's CRDT document and periodically store a compact Yjs snapshot in `File.documentState`.
+CodeSync is a two-package MERN workspace. The React/Vite client calls an Express API; the server also supports authenticated Socket.IO workspace join/leave. Phase 2 UI uses REST; live editing and client socket integration remain Phase 3. Production requires HTTPS. Express services own authorization and business rules; Mongoose models own persistence. A future `collaboration` service will apply Yjs binary updates to each file's CRDT document and periodically store a compact Yjs snapshot in `File.documentState`. The diagram shows the target architecture, including future Monaco/Yjs and execution.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ Each opened file maps to its own Yjs document and Socket.IO room: `document:<fil
 
 Invitations are reusable bearer links for authenticated collaborators until revoked or expired. This matches the shareable-link requirement. Recipient binding and single-use acceptedAt/acceptedBy fields are deliberately not added; they would implement a different invitation policy.
 
-Acceptance must explicitly check expiresAt > now and revokedAt == null, validate workspace existence, and atomically add membership without changing an existing member's role. Unique membership handles duplicate requests. Acceptance, revocation, and deletion need shared transactional write coordination, not only snapshot reads, to prevent concurrent membership creation after revocation/deletion. Implementation and concurrency tests remain pending.
+Acceptance explicitly checks expiresAt > now and revokedAt == null, validates workspace existence, and atomically adds membership without changing an existing member's role. Unique membership handles duplicate requests. Acceptance, revocation, leave, update, and deletion all increment Workspace.coordinationVersion inside a transaction. This shared write serializes conflicting transactions rather than relying only on snapshot reads. Concurrent acceptance and deletion/acceptance tests run on an actual temporary replica set.
 
 TTL is cleanup only: expired documents can remain in MongoDB temporarily. The workspaceId/revokedAt/expiresAt index supports workspace-scoped invitation lookup and cleanup. The existing tokenHash and expiresAt TTL indexes remain.
 
@@ -45,10 +45,25 @@ TTL is cleanup only: expired documents can remain in MongoDB temporarily. The wo
 - Folder deletion must find descendants by stable IDs and remove them atomically. Serialize conflicting creates/deletes through shared parent/workspace writes; a transaction alone does not protect against every concurrent insert.
 - Workspace deletion must remove members, files, invitations, messages, and executions in the same transaction. Later socket/cache integration must prevent queued snapshots and in-flight writes from resurrecting deleted data.
 - For the bounded MVP, use transactional hard deletion instead of adding unused soft-delete fields. Apply workload limits before supporting large trees. Any future staged deletion must add an explicit lifecycle flag checked by all writers and an idempotent cleanup job.
-- MongoDB must run as a replica set (including a local single-node replica set) or suitable sharded cluster for these transactions. The current HTTP bootstrap does not connect to MongoDB yet.
+- MongoDB must run as a replica set (including a local single-node replica set) or suitable sharded cluster for these transactions. Startup connects to MongoDB, verifies topology, and initializes required indexes before listening. Workspace cascade deletion is implemented; file hierarchy operations remain Phase 3.
 
 ### Index scope
 
 Message history's compound index already covers its workspace prefix, so the redundant standalone index was removed. Execution history keeps its workspace/time index; file-specific and user-specific history endpoints are not currently requested, so those additional indexes are deferred until query needs justify them. Existing databases require explicit index migration; removing a schema index does not remove a deployed MongoDB index.
 
 References: [MongoDB partial indexes](https://www.mongodb.com/docs/manual/core/index-partial/), [TTL indexes](https://www.mongodb.com/docs/manual/core/index-ttl/).
+
+## Phase 2 modules
+
+- `config/env.js`: validates environment without leaking values; production requires HTTPS and Secure host-only cookies.
+- `config/database.js`: replica-set/sharded topology check and index initialization.
+- `validators/schemas.js`: strict Zod schemas for bodies, route IDs, and pagination/search. PATCH uses no creation defaults so renames preserve other fields.
+- `services/auth.service.js`: bcrypt, eight-hour JWTs with pinned HS256/issuer/audience, server-side Session rows for immediate revocation, explicit safe user views.
+- `middleware/security.js`: exact-Origin checks for mutations and cookie authentication.
+- `services/workspace.service.js`: authorization, transactions, list/search/counts, ownership, membership, leave, and related-record cleanup.
+- `services/invitation.service.js`: random 32-byte token, SHA-256 digest storage, expiry/revocation checks, reusable role-preserving acceptance.
+- `controllers` and `routes`: thin HTTP adapters, validation and route limits; disconnect stale socket sessions after logout/leave/deletion.
+- `sockets/index.js`: allowed-Origin handshake, cookie authentication, per-event validation and live authorization. Only workspace join/leave exist; document events are denied.
+- Client AuthContext: session loading and 401 handling, no token access/storage; protected routes preserve invitation navigation. Pages consume real API results; dialogs use native focus management and confirmation.
+
+Session is an additional collection: random ID, userId, expiresAt with TTL. Expiry is enforced during reads even before the TTL worker deletes rows. WorkspaceMember.lastAccessedAt enables recent-workspace ordering. Revision writes used for concurrency intentionally do not update the workspace's visible modification timestamp.
