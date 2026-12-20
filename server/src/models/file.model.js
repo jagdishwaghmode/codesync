@@ -8,6 +8,7 @@ const fileSchema = new mongoose.Schema(
     type: { type: String, required: true, enum: ['file', 'folder'] },
     language: { type: String, default: 'plaintext' },
     documentState: { type: Buffer, default: null },
+    documentRevision: { type: Number, default: 0, min: 0 },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

@@ -47,42 +47,72 @@ Developer checks: verify owner-only operations fail for joined users, expired/re
 
 ## Activity 3 — Real-time collaboration
 
-- Status: **PENDING**
-- Date and stage: pending
-- Actual prompt submitted to Code0: pending
-- Code0 suggestion or generated change: pending
-- Files affected: pending
-- Independent review: pending
-- Accepted, rejected, or modified changes: pending
-- Verification commands or manual checks: pending
-- Actual test results: pending
-- Final outcome: pending
-- Screenshot reference: pending
+- Status: **Code0 findings received, fixed, and locally verified**
+- Date and stage: implementation and follow-up completed 2026-12-20.
+- Actual prompt submitted to Code0: the Phase 3 review prompt below; user pasted Code0's actual review response in the conversation.
+- Code0 findings: six items: awareness removals were not broadcast; active Yjs documents were not evicted; file deletion could race document loading; workspace deletion left document rooms/caches; snapshots could overwrite newer revisions; reconnect did not restore local awareness identity.
+- Files affected by follow-up: `server/src/sockets/index.js`, `server/src/services/file.service.js`, `server/src/models/file.model.js`, `server/src/controllers/workspace.controller.js`, `client/src/collaboration/socket-provider.js`, `client/src/components/editor/CodeEditor.jsx`, `client/src/pages/WorkspacePage.jsx`, and `server/tests/phase2.test.js`.
+- Independent review: awareness state removals now broadcast to the document room; document refs are decremented and idle entries flush and evict; pending opens are invalidated when deletion commits; workspace deletion removes active file documents and disconnects clients; every accepted update reserves a persisted revision and snapshots are written only for the current revision; reconnect restores the user's local awareness state.
+- Accepted and modified: all six recommendations were implemented. Snapshot revisions are advanced transactionally under the workspace lock and checked again when the snapshot writes.
+- Verification: `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run build`, and `npm.cmd run format:check`.
+- Actual test results: Phase 3 ran 10 client and 49 server tests successfully. The two-browser walkthrough used isolated owner/editor browser contexts: both Monaco editors mounted and a typed edit appeared in the other tab. The walkthrough also found and fixed two integration issues: Monaco was loading its CDN build, and browser Socket.IO polling omitted Origin and was rejected by the strict handshake check. Monaco now uses the pinned local editor package and the browser uses WebSocket transport.
+- Final outcome: Code0 findings and issues found in the browser walkthrough are fixed. Code0 did not provide a second review of the fixes.
+- Screenshot reference: none.
+
+### Suggested checkpoint 3 prompt (not yet submitted/verified)
+
+```text
+Review the completed CodeSync Phase 3 implementation. Inspect server/src/services/file.service.js, server/src/controllers/workspace.controller.js, server/src/routes/api.js, server/src/validators/schemas.js, server/src/sockets/index.js, server/src/models/file.model.js, client/src/collaboration/socket-provider.js, client/src/hooks/useDocument.js, client/src/components/editor/CodeEditor.jsx, client/src/pages/WorkspacePage.jsx, client/src/styles.css, and server/tests/phase2.test.js.
+
+Check file and folder authorization, parent/workspace isolation, recursive deletion and socket notifications, Yjs sync/reconnect behavior, concurrent updates and persistence, awareness cleanup on leave/disconnect, and role enforcement on every document event. Look for races between snapshots and file/workspace deletion, oversized payload handling, room isolation, stale membership/session behavior, and browser lifecycle leaks. Run npm.cmd test, npm.cmd run lint, npm.cmd run build, and npm.cmd run format:check and report actual results. Give findings with severity, confidence, exact file/function references, and concrete fixes. Do not edit files; report the review only.
+```
+
+Code0's actual response was supplied in the conversation; its six findings and the follow-up outcome are recorded above.
 
 ## Activity 4 — Debugging and error handling
 
-- Status: **PENDING**
-- Date and stage: pending
-- Actual prompt submitted to Code0: pending
-- Code0 suggestion or generated change: pending
-- Files affected: pending
-- Independent review: pending
-- Accepted, rejected, or modified changes: pending
-- Verification commands or manual checks: pending
-- Actual test results: pending
-- Final outcome: pending
+- Status: **COMPLETE; CODE0 FINDING FIXED AND VERIFIED**
+- Date and stage: 2026-12-21, Phase 4.
+- Actual prompt submitted to Code0: the suggested Phase 4 error-handling review prompt below.
+- Code0 finding: MEDIUM, confidence 9/10. `WorkspacePage.jsx` discarded the persisted message returned by REST and depended on the Socket.IO echo, so a sender could miss their own successfully saved message while disconnected.
+- Files for review: `server/src/services/message.service.js`, `server/src/services/execution.service.js`, `server/src/services/execution-provider.js`, `server/src/config/env.js`, `server/src/controllers/workspace.controller.js`, `server/src/routes/api.js`, `server/src/sockets/index.js`, `client/src/pages/WorkspacePage.jsx`, and `server/tests/execution-provider.test.js`.
+- Independent review: confirmed in `sendMessage`; REST returned the created message, while only the socket listener appended chat messages.
+- Accepted, rejected, or modified changes: accepted. `sendMessage` now appends the REST response immediately and uses the same message-ID deduplication as the socket listener.
+- Verification commands or manual checks: `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run build`, and `npm.cmd run format:check`.
+- Actual test results: 65 tests passed; lint and format checks passed; production build passed with the existing large-bundle warning.
+- Final outcome: fixed and locally verified.
 - Screenshot reference: pending
+
+### Suggested checkpoint 4 prompt (not yet submitted/verified)
+
+```text
+Review CodeSync Phase 4 chat, execution-provider, and editor run/error handling. Inspect server/src/services/message.service.js, server/src/services/execution.service.js, server/src/services/execution-provider.js, server/src/config/env.js, server/src/controllers/workspace.controller.js, server/src/routes/api.js, server/src/sockets/index.js, server/src/models/execution.model.js, server/src/validators/schemas.js, client/src/pages/WorkspacePage.jsx, client/src/styles.css, server/tests/execution-provider.test.js, and the Phase 4 cases in server/tests/phase2.test.js.
+
+Look for a genuine error-handling weakness in chat delivery, provider configuration, provider timeouts and failures, malformed or oversized provider responses, execution authorization, and frontend loading/error feedback. Do not invent a bug and do not edit files. If you find a real issue, give severity, confidence, exact file/function references, and a concrete fix. If you find none, explain the error paths you checked and the remaining limits. Run npm.cmd test, npm.cmd run lint, npm.cmd run build, and npm.cmd run format:check and report actual results.
+```
+
+Code0's actual Phase 4 response and finding follow-up are recorded above.
 
 ## Activity 5 — Automated testing
 
-- Status: **PENDING**
-- Date and stage: pending
-- Actual prompt submitted to Code0: pending
-- Code0 suggestion or generated change: pending
-- Files affected: pending
-- Independent review: pending
-- Accepted, rejected, or modified changes: pending
-- Verification commands or manual checks: pending
-- Actual test results: pending
-- Final outcome: pending
-- Screenshot reference: pending
+- Status: **CODE0 REVIEW RECEIVED; TESTS INDEPENDENTLY VERIFIED**
+- Date and stage: 2026-12-21, final testing phase.
+- Actual prompt submitted to Code0: the Phase 5 test coverage review prompt below.
+- Code0 suggestion or generated change: added focused server tests in `server/tests/phase2.test.js` and `server/tests/execution-provider.test.js` for viewer/cross-workspace authorization, unsupported content type and authenticated 404 handling, concurrent and reconnecting Yjs clients, and provider failures/output bounds. Code0 also listed further recommended coverage for timeout aborts, offline concurrent merges, chat delivery, awareness cleanup, snapshot/deletion races, and frontend states.
+- Files affected: `server/tests/phase2.test.js`, `server/tests/execution-provider.test.js`, and `client/tests/phase2.test.jsx`.
+- Independent review: confirmed the server assertions exercise the named behavior. Added a client regression test proving a REST-saved chat message appears when the socket is disconnected and its later socket echo is deduplicated.
+- Accepted, rejected, or modified changes: accepted focused server tests; added the omitted disconnected-chat sender regression test. The subsequent two-browser walkthrough found a live file-tree synchronization gap and a duplicate-create race; these production fixes and their tests are recorded in `TEST_REPORT.md`.
+- Verification commands or manual checks: `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run format:check`, plus the focused client test.
+- Actual test results at this checkpoint: **75 total** (62 server across 3 files and 13 client in 1 file). Lint and format checks passed. The build passed with the existing large-bundle warning. Code0 reported 61 server tests at that point; later browser regression tests raised the checkpoint total to 62 server + 13 client. Subsequent video-call coverage raised the latest total to 76; see `TEST_REPORT.md`.
+- Final outcome: requested test review additions and the disconnected-chat regression test pass. The follow-up browser walkthrough also found and fixed file-list synchronization and duplicate-create races. Further Code0 recommendations remain follow-up coverage candidates, not confirmed production defects.
+- Screenshot reference: `docs/screenshots/codesync-workspace.png`; the landing screenshot is `docs/screenshots/codesync-landing.png`.
+
+### Checkpoint 5 review prompt
+
+```text
+Review CodeSync's automated test coverage for the completed application. Inspect the existing tests and implementation for authentication/session handling, workspace access and roles, invitations, file operations, Yjs collaboration and reconnect behavior, chat delivery, execution authorization/provider failure handling, input validation, and API errors.
+
+Suggest concrete automated test cases for any important gaps, especially unauthorized workspace access, viewer editing restrictions, simultaneous collaborative edits, reconnect behavior, input validation, and API error handling. Do not claim tests ran unless you ran them, and report exact test files and results. Do not edit files unless a specific test gap is confirmed and you can add a focused test without changing production behavior. If you add tests, run npm.cmd test, npm.cmd run lint, npm.cmd run build, and npm.cmd run format:check and report actual results. Do not invent findings.
+```
+
+Code0's actual response was supplied and independently reviewed. The disconnected-chat coverage gap was closed and full local verification passed.

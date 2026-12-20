@@ -42,6 +42,41 @@ export function apiRouter(auth, config) {
   router.use(authenticate);
   router.get('/workspaces', schema.validate({ query: schema.listQuery }), workspace.list);
   router.post('/workspaces', schema.validate({ body: schema.workspace }), workspace.create);
+  router.get(
+    '/workspaces/:id/files',
+    schema.validate({ params: schema.idParams }),
+    workspace.files,
+  );
+  router.post(
+    '/workspaces/:id/files',
+    schema.validate({ params: schema.idParams, body: schema.fileInput }),
+    workspace.createFile,
+  );
+  router.get(
+    '/workspaces/:id/messages',
+    schema.validate({ params: schema.idParams }),
+    workspace.messages,
+  );
+  router.post(
+    '/workspaces/:id/messages',
+    schema.validate({ params: schema.idParams, body: schema.chatMessage }),
+    workspace.sendMessage,
+  );
+  router.post(
+    '/workspaces/:id/executions',
+    schema.validate({ params: schema.idParams, body: schema.executionInput }),
+    workspace.runFile,
+  );
+  router.patch(
+    '/files/:fileId',
+    schema.validate({ params: schema.fileParams, body: schema.renameInput }),
+    workspace.renameFile,
+  );
+  router.delete(
+    '/files/:fileId',
+    schema.validate({ params: schema.fileParams }),
+    workspace.deleteFile,
+  );
   router.get('/workspaces/:id', schema.validate({ params: schema.idParams }), workspace.get);
   router.patch(
     '/workspaces/:id',

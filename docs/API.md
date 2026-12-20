@@ -1,4 +1,4 @@
-# Phase 2 API contract
+# API contract
 
 Base: `/api`. Success: `{ success: true, data: ... }`. Errors: `{ success: false, error: { code, message, fields? } }`. DELETE, leave, and logout return HTTP 204 with no body. Invalid payloads/IDs/query fields return 400; missing authentication 401; insufficient role 403; inaccessible workspaces 404; duplicate email and owner leave 409; oversized requests 413; wrong content type 415; rate limits 429. Unexpected failures return a generic 500 without a stack trace.
 
@@ -36,6 +36,20 @@ Socket.IO at `/socket.io`. The browser supplies the same session cookie. Handsha
 | workspace:join | `{ workspaceId }` | `{ success: true, data: { role } }` |
 | workspace:leave | `{ workspaceId }` | `{ success: true }` |
 
-Errors use `{ success: false, error: { code, message } }`; without an ack, the server emits `workspace:error`. Event payloads reject extra fields. Limit: 60 events per minute per connection, 32 KB transport message cap. One active workspace room per socket; server-maintained `user:<id>` and `session:<id>` rooms enable disconnection after leave/logout. Session expiry disconnects the client. `workspace:leave` leaves the socket room; only the REST leave operation removes membership.
+Errors use `{ success: false, error: { code, message } }`; without an ack, the server emits `workspace:error`. Event payloads reject extra fields. Limit: 60 events per minute per connection and 256 KiB per binary payload. The browser uses WebSocket transport so the exact Origin check applies to the handshake. One active workspace room per socket; server-maintained `user:<id>` and `session:<id>` rooms enable disconnection after leave/logout. Session expiry disconnects the client. `workspace:leave` leaves the socket room; only the REST leave operation removes membership.
 
-No document, chat, or execution events exist yet; attempts are rejected. Phase 3 must apply editor/owner permission checks to every document write, including Yjs sync uploads. Phase 2 room membership does not grant permission to edit.
+## File, chat, and execution contract
+
+| Method and path | Input | Access |
+| --- | --- | --- |
+| GET /workspaces/:id/files | none | workspace member |
+| POST /workspaces/:id/files | name, type (`file`/`folder`), optional parentId | owner/editor |
+| PATCH /files/:fileId | name | owner/editor |
+| DELETE /files/:fileId | none | owner/editor; recursively removes folder contents |
+| GET /workspaces/:id/messages | none | workspace member; newest 100, returned oldest first |
+| POST /workspaces/:id/messages | content (1–2000 characters) | workspace member |
+| POST /workspaces/:id/executions | fileId, source (<=65536 characters) | owner/editor; file must belong to workspace |
+
+Socket document events require the same authenticated session and current workspace membership on every event. `document:join` accepts a file ID and optional Yjs state vector and returns missing document state. `document:update` accepts a bounded Yjs update and is owner/editor only; authorized updates are broadcast to other clients in that file room. `document:awareness` carries transient cursor/user presence. `document:leave` removes the client from the room. File deletion emits `file:deleted` to workspace members. Yjs updates are compacted into `File.documentState` after a short debounce and reloaded when a document room opens. `chat:send` accepts `{ workspaceId, content }` from any current workspace member and broadcasts `chat:message`.
+
+Execution is sent only to a configured remote provider. Set both `EXECUTION_PROVIDER_URL` and `EXECUTION_PROVIDER_TOKEN`; production requires HTTPS. The provider receives `{ source, language, timeoutMs }` and must return `{ status: "completed"|"failed"|"timeout", stdout, stderr, executionTime }`. Without configuration, the API records and returns `disabled`; it does not execute code locally. Provider output is capped before it is stored or returned.

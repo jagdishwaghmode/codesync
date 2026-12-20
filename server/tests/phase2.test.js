@@ -20,6 +20,7 @@ import { File } from '../src/models/file.model.js';
 import { Message } from '../src/models/message.model.js';
 import { Execution } from '../src/models/execution.model.js';
 import { authorizeWorkspace } from '../src/services/workspace.service.js';
+import * as Y from 'yjs';
 
 const origin = 'http://localhost:5173';
 const password = 'correct horse battery';
@@ -230,6 +231,23 @@ describe('authentication and request security', () => {
     const large = await api('post', '/api/auth/login').send({ text: 'x'.repeat(110000) });
     expect(large.status).toBe(413);
     expect(large.body).not.toHaveProperty('stack');
+    expect(
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .set('Origin', origin)
+          .set('Content-Type', 'text/plain')
+          .send('x')
+      ).status,
+    ).toBe(415);
+    expect(
+      (
+        await request(app)
+          .get('/api/not-a-route')
+          .set('Origin', origin)
+          .set('Cookie', accounts.owner.cookie)
+      ).status,
+    ).toBe(404);
   });
   it('enforces an authentication rate limit', async () => {
     const limited = createApp({ ...config, authLimit: 1 });
@@ -482,14 +500,14 @@ describe('workspace membership and invitations', () => {
   });
 });
 
-describe('authenticated Socket.IO boundary (no document editing yet)', () => {
+describe('authenticated Socket.IO collaboration boundary', () => {
   it('rejects connections without a valid session or allowed origin', async () => {
     await expect(connected(socket())).rejects.toThrow();
     await expect(
       connected(socket(accounts.owner.cookie, 'https://evil.example')),
     ).rejects.toThrow();
   });
-  it('authorizes room entry and rejects spoofed roles and unsupported document events', async () => {
+  it('authorizes room entry and rejects spoofed roles and malformed document events', async () => {
     const id = await workspace();
     const client = socket(accounts.owner.cookie);
     await connected(client);
@@ -548,5 +566,365 @@ describe('authenticated Socket.IO boundary (no document editing yet)', () => {
     await connected(client);
     for (let index = 0; index < 60; index++) await event(client, 'unsupported', {});
     expect((await event(client, 'unsupported', {})).error.code).toBe('RATE_LIMITED');
+  });
+});
+
+describe('Phase 3 files and Yjs collaboration', () => {
+  it('creates nested files, enforces editor roles, and deletes folder descendants', async () => {
+    const id = await workspace();
+    const folder = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'src',
+      type: 'folder',
+    });
+    expect(folder.status).toBe(201);
+    const file = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'main.js',
+      type: 'file',
+      parentId: folder.body.data.id,
+    });
+    expect(file.status).toBe(201);
+    const link = await invite(id, 'viewer');
+    await accept(link.token, accounts.viewer.cookie);
+    expect(
+      (
+        await api('post', `/api/workspaces/${id}/files`, accounts.viewer.cookie).send({
+          name: 'bad.js',
+          type: 'file',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await api('delete', `/api/files/${folder.body.data.id}`, accounts.owner.cookie)).body.data,
+    ).toMatchObject({ workspaceId: id, count: 2 });
+    expect(
+      (await api('get', `/api/workspaces/${id}/files`, accounts.owner.cookie)).body.data,
+    ).toHaveLength(0);
+  });
+
+  it('blocks viewer and cross-workspace file mutations', async () => {
+    const id = await workspace();
+    const created = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'protected.js',
+      type: 'file',
+    });
+    const fileId = created.body.data.id;
+    const viewerLink = await invite(id, 'viewer');
+    await accept(viewerLink.token, accounts.viewer.cookie);
+
+    expect(
+      (
+        await api('patch', `/api/files/${fileId}`, accounts.viewer.cookie).send({
+          name: 'changed.js',
+        })
+      ).status,
+    ).toBe(403);
+    expect((await api('delete', `/api/files/${fileId}`, accounts.viewer.cookie)).status).toBe(403);
+
+    const other = await workspace(accounts.outsider.cookie);
+    expect(
+      (
+        await api('patch', `/api/files/${fileId}`, accounts.outsider.cookie).send({
+          name: 'stolen.js',
+        })
+      ).status,
+    ).toBe(404);
+    expect(await Workspace.findById(other)).not.toBeNull();
+  });
+
+  it('broadcasts file creation and rename updates to workspace members', async () => {
+    const id = await workspace();
+    const link = await invite(id, 'editor');
+    await accept(link.token, accounts.editor.cookie);
+    const owner = socket(accounts.owner.cookie);
+    const editor = socket(accounts.editor.cookie);
+    await Promise.all([connected(owner), connected(editor)]);
+    await Promise.all([
+      event(owner, 'workspace:join', { workspaceId: id }),
+      event(editor, 'workspace:join', { workspaceId: id }),
+    ]);
+
+    const createdEvent = new Promise((resolve) => editor.once('file:changed', resolve));
+    const created = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'live.js',
+      type: 'file',
+    });
+    expect(created.status).toBe(201);
+    await expect(createdEvent).resolves.toMatchObject({
+      id: created.body.data.id,
+      name: 'live.js',
+    });
+
+    const renamedEvent = new Promise((resolve) => editor.once('file:changed', resolve));
+    const renamed = await api(
+      'patch',
+      `/api/files/${created.body.data.id}`,
+      accounts.owner.cookie,
+    ).send({
+      name: 'renamed.py',
+    });
+    expect(renamed.status).toBe(200);
+    await expect(renamedEvent).resolves.toMatchObject({
+      id: created.body.data.id,
+      name: 'renamed.py',
+      language: 'python',
+    });
+    owner.disconnect();
+    editor.disconnect();
+  });
+
+  it('synchronizes edits between authorized clients and persists the Yjs snapshot', async () => {
+    const id = await workspace();
+    const created = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'shared.js',
+      type: 'file',
+    });
+    const fileId = created.body.data.id;
+    const link = await invite(id, 'editor');
+    await accept(link.token, accounts.editor.cookie);
+    const owner = socket(accounts.owner.cookie);
+    const editor = socket(accounts.editor.cookie);
+    await Promise.all([connected(owner), connected(editor)]);
+    const ownerDoc = new Y.Doc();
+    const editorDoc = new Y.Doc();
+    const ownerState = await event(owner, 'document:join', {
+      fileId,
+      stateVector: Y.encodeStateVector(ownerDoc),
+    });
+    const editorState = await event(editor, 'document:join', {
+      fileId,
+      stateVector: Y.encodeStateVector(editorDoc),
+    });
+    Y.applyUpdate(ownerDoc, new Uint8Array(ownerState.data.state));
+    Y.applyUpdate(editorDoc, new Uint8Array(editorState.data.state));
+    const remoteUpdate = new Promise((resolve) => editor.once('document:update', resolve));
+    ownerDoc.getText('content').insert(0, 'shared change');
+    await event(owner, 'document:update', { fileId, update: Y.encodeStateAsUpdate(ownerDoc) });
+    const delivered = await remoteUpdate;
+    Y.applyUpdate(editorDoc, new Uint8Array(delivered.update));
+    expect(editorDoc.getText('content').toString()).toBe('shared change');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const saved = await File.findById(fileId).select('+documentState');
+    const restored = new Y.Doc();
+    Y.applyUpdate(restored, new Uint8Array(saved.documentState));
+    expect(restored.getText('content').toString()).toBe('shared change');
+    const viewerLink = await invite(id, 'viewer');
+    await accept(viewerLink.token, accounts.viewer.cookie);
+    const viewer = socket(accounts.viewer.cookie);
+    await connected(viewer);
+    await event(viewer, 'document:join', { fileId });
+    expect(
+      (await event(viewer, 'document:update', { fileId, update: Y.encodeStateAsUpdate(restored) }))
+        .error.code,
+    ).toBe('FORBIDDEN');
+    ownerDoc.destroy();
+    editorDoc.destroy();
+    restored.destroy();
+  });
+
+  it('merges simultaneous Yjs edits from two authorized clients', async () => {
+    const id = await workspace();
+    const created = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'concurrent.js',
+      type: 'file',
+    });
+    const fileId = created.body.data.id;
+    const link = await invite(id, 'editor');
+    await accept(link.token, accounts.editor.cookie);
+    const owner = socket(accounts.owner.cookie);
+    const editor = socket(accounts.editor.cookie);
+    await Promise.all([connected(owner), connected(editor)]);
+
+    const ownerDoc = new Y.Doc();
+    const editorDoc = new Y.Doc();
+    await Promise.all([
+      event(owner, 'document:join', { fileId, stateVector: Y.encodeStateVector(ownerDoc) }),
+      event(editor, 'document:join', { fileId, stateVector: Y.encodeStateVector(editorDoc) }),
+    ]);
+
+    ownerDoc.getText('content').insert(0, 'owner');
+    editorDoc.getText('content').insert(0, 'editor');
+    await Promise.all([
+      event(owner, 'document:update', { fileId, update: Y.encodeStateAsUpdate(ownerDoc) }),
+      event(editor, 'document:update', { fileId, update: Y.encodeStateAsUpdate(editorDoc) }),
+    ]);
+
+    const observer = socket(accounts.owner.cookie);
+    await connected(observer);
+    const synced = await event(observer, 'document:join', { fileId });
+    const restored = new Y.Doc();
+    Y.applyUpdate(restored, new Uint8Array(synced.data.state));
+    expect(restored.getText('content').toString()).toContain('owner');
+    expect(restored.getText('content').toString()).toContain('editor');
+
+    ownerDoc.destroy();
+    editorDoc.destroy();
+    restored.destroy();
+  });
+
+  it('rejoins a Yjs document after reconnect and synchronizes updates missed offline', async () => {
+    const id = await workspace();
+    const created = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'reconnect.js',
+      type: 'file',
+    });
+    const fileId = created.body.data.id;
+    const link = await invite(id, 'editor');
+    await accept(link.token, accounts.editor.cookie);
+    const owner = socket(accounts.owner.cookie);
+    const editor = socket(accounts.editor.cookie);
+    await Promise.all([connected(owner), connected(editor)]);
+
+    const ownerDoc = new Y.Doc();
+    const editorDoc = new Y.Doc();
+    await event(owner, 'document:join', { fileId, stateVector: Y.encodeStateVector(ownerDoc) });
+    await event(editor, 'document:join', { fileId, stateVector: Y.encodeStateVector(editorDoc) });
+    editor.disconnect();
+
+    ownerDoc.getText('content').insert(0, 'server update');
+    await event(owner, 'document:update', { fileId, update: Y.encodeStateAsUpdate(ownerDoc) });
+
+    await connected(editor);
+    const synced = await event(editor, 'document:join', {
+      fileId,
+      stateVector: Y.encodeStateVector(editorDoc),
+    });
+    Y.applyUpdate(editorDoc, new Uint8Array(synced.data.state));
+    expect(editorDoc.getText('content').toString()).toBe('server update');
+
+    ownerDoc.destroy();
+    editorDoc.destroy();
+  });
+
+  it('disconnects active document clients on workspace deletion', async () => {
+    const id = await workspace();
+    const created = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'presence.js',
+      type: 'file',
+    });
+    const fileId = created.body.data.id;
+    const owner = socket(accounts.owner.cookie);
+    await connected(owner);
+    await event(owner, 'document:join', { fileId });
+    const disconnected = new Promise((resolve) => owner.once('disconnect', resolve));
+    expect((await api('delete', `/api/workspaces/${id}`, accounts.owner.cookie)).status).toBe(204);
+    await disconnected;
+  }, 15000);
+});
+
+describe('Phase 4 chat and execution boundary', () => {
+  it('limits call signaling to members and peers in the same workspace call', async () => {
+    const id = await workspace();
+    const link = await invite(id, 'editor');
+    await accept(link.token, accounts.editor.cookie);
+    const owner = socket(accounts.owner.cookie);
+    const editor = socket(accounts.editor.cookie);
+    const outsider = socket(accounts.outsider.cookie);
+    await Promise.all([connected(owner), connected(editor), connected(outsider)]);
+    expect((await event(outsider, 'call:join', { workspaceId: id })).error.code).toBe(
+      'WORKSPACE_NOT_FOUND',
+    );
+    expect((await event(owner, 'call:join', { workspaceId: id })).data).toEqual([]);
+    expect((await event(editor, 'call:join', { workspaceId: id })).data).toMatchObject([
+      { id: owner.id },
+    ]);
+    const received = new Promise((resolve) => owner.once('call:signal', resolve));
+    expect(
+      (
+        await event(editor, 'call:signal', {
+          workspaceId: id,
+          to: owner.id,
+          type: 'offer',
+          data: '{}',
+        })
+      ).success,
+    ).toBe(true);
+    await expect(received).resolves.toMatchObject({ from: editor.id, type: 'offer', data: '{}' });
+    expect(
+      (
+        await event(editor, 'call:signal', {
+          workspaceId: id,
+          to: outsider.id,
+          type: 'offer',
+          data: '{}',
+        })
+      ).error.code,
+    ).toBe('FORBIDDEN');
+    expect(
+      (
+        await event(editor, 'call:signal', {
+          workspaceId: id,
+          to: owner.id,
+          type: 'offer',
+          data: 'x'.repeat(16001),
+        })
+      ).error.code,
+    ).toBe('INVALID_EVENT');
+    expect((await event(editor, 'call:leave', { workspaceId: id })).success).toBe(true);
+    expect(
+      (
+        await event(editor, 'call:signal', {
+          workspaceId: id,
+          to: owner.id,
+          type: 'ice',
+          data: '{}',
+        })
+      ).error.code,
+    ).toBe('FORBIDDEN');
+  });
+  it('stores chat history and broadcasts member messages to the workspace room', async () => {
+    const id = await workspace();
+    const link = await invite(id, 'editor');
+    await accept(link.token, accounts.editor.cookie);
+    const owner = socket(accounts.owner.cookie);
+    const editor = socket(accounts.editor.cookie);
+    await Promise.all([connected(owner), connected(editor)]);
+    await Promise.all([
+      event(owner, 'workspace:join', { workspaceId: id }),
+      event(editor, 'workspace:join', { workspaceId: id }),
+    ]);
+    const received = new Promise((resolve) => owner.once('chat:message', resolve));
+    const sent = await event(editor, 'chat:send', { workspaceId: id, content: 'Hello team' });
+    expect(sent.data.content).toBe('Hello team');
+    expect((await received).sender.username).toBe('Developer');
+    const history = await api('get', `/api/workspaces/${id}/messages`, accounts.owner.cookie);
+    expect(history.body.data.map(({ content }) => content)).toContain('Hello team');
+    expect(
+      (
+        await api('post', `/api/workspaces/${id}/messages`, accounts.outsider.cookie).send({
+          content: 'intrusion',
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it('returns an honest disabled execution record until a provider is configured', async () => {
+    const id = await workspace();
+    const file = await api('post', `/api/workspaces/${id}/files`, accounts.owner.cookie).send({
+      name: 'main.js',
+      type: 'file',
+    });
+    const result = await api(
+      'post',
+      `/api/workspaces/${id}/executions`,
+      accounts.owner.cookie,
+    ).send({
+      fileId: file.body.data.id,
+      source: 'console.log("safe");',
+    });
+    expect(result.status).toBe(201);
+    expect(result.body.data).toMatchObject({
+      status: 'disabled',
+      stderr: 'No remote execution provider is configured.',
+    });
+    const link = await invite(id, 'viewer');
+    await accept(link.token, accounts.viewer.cookie);
+    expect(
+      (
+        await api('post', `/api/workspaces/${id}/executions`, accounts.viewer.cookie).send({
+          fileId: file.body.data.id,
+          source: '1 + 1',
+        })
+      ).status,
+    ).toBe(403);
   });
 });

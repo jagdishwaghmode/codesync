@@ -10,14 +10,18 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@monaco-editor/react": "4.7.0",
     "axios": "^1.13.0",
     "lucide-react": "^0.546.0",
+    "monaco-editor": "0.53.0",
     "motion": "15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hot-toast": "^2.6.0",
     "react-router-dom": "^7.9.0",
     "socket.io-client": "^4.8.1",
+    "y-monaco": "0.1.6",
+    "y-protocols": "1.0.7",
     "yjs": "^13.6.27"
   },
   "devDependencies": {

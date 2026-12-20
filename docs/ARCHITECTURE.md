@@ -1,6 +1,6 @@
 # Architecture
 
-CodeSync is a two-package MERN workspace. The React/Vite client calls an Express API; the server also supports authenticated Socket.IO workspace join/leave. Phase 2 UI uses REST; live editing and client socket integration remain Phase 3. Production requires HTTPS. Express services own authorization and business rules; Mongoose models own persistence. A future `collaboration` service will apply Yjs binary updates to each file's CRDT document and periodically store a compact Yjs snapshot in `File.documentState`. The diagram shows the target architecture, including future Monaco/Yjs and execution.
+CodeSync is a two-package MERN workspace. The React/Vite client calls an Express API and an authenticated Socket.IO gateway. Monaco binds to a per-file Yjs document; the server rechecks the live session and workspace role on each event, broadcasts updates within that file's room, and debounces compact snapshots into `File.documentState`. File operations, membership changes, and snapshot writes coordinate on the workspace lock so deletion races resolve transactionally. Production requires HTTPS. Express services own authorization and business rules; Mongoose models own persistence.
 
 ```mermaid
 flowchart LR
@@ -13,11 +13,11 @@ flowchart LR
 
 `WorkspaceMember` is the authorization source of truth. The owner also has a membership row so REST and socket checks use one consistent role lookup. Files use stable ObjectIds and a nullable `parentId`; the compound sibling index prevents duplicate names within a folder.
 
-## Synchronization plan
-
-The synchronization and service behavior below is a design contract, not yet implemented.
+## Synchronization
 
 Each opened file maps to its own Yjs document and Socket.IO room: `document:<fileId>`. Clients exchange binary Yjs updates and state vectors, never whole-text replacements. On join, the server sends the differential update produced from the stored snapshot and client state vector; it relays only authorized editor updates. Awareness data is ephemeral and scoped to the file room. The server debounces snapshot writes and flushes pending snapshots during orderly shutdown. Yjs merges concurrent operations deterministically, so independent edits converge without one client overwriting another.
+
+File create and rename events update all connected workspace file trees; recursive deletion removes matching tree entries and active document state. Chat messages persist over HTTP and broadcast over the authenticated workspace room. Execution records go through a configured remote provider adapter or return a persisted disabled status when no provider is configured.
 
 ## Database review decisions (Code0 checkpoint 1)
 
@@ -45,7 +45,7 @@ TTL is cleanup only: expired documents can remain in MongoDB temporarily. The wo
 - Folder deletion must find descendants by stable IDs and remove them atomically. Serialize conflicting creates/deletes through shared parent/workspace writes; a transaction alone does not protect against every concurrent insert.
 - Workspace deletion must remove members, files, invitations, messages, and executions in the same transaction. Later socket/cache integration must prevent queued snapshots and in-flight writes from resurrecting deleted data.
 - For the bounded MVP, use transactional hard deletion instead of adding unused soft-delete fields. Apply workload limits before supporting large trees. Any future staged deletion must add an explicit lifecycle flag checked by all writers and an idempotent cleanup job.
-- MongoDB must run as a replica set (including a local single-node replica set) or suitable sharded cluster for these transactions. Startup connects to MongoDB, verifies topology, and initializes required indexes before listening. Workspace cascade deletion is implemented; file hierarchy operations remain Phase 3.
+- MongoDB must run as a replica set (including a local single-node replica set) or suitable sharded cluster for these transactions. Startup connects to MongoDB, verifies topology, and initializes required indexes before listening. Workspace cascade deletion and nested file hierarchy operations are implemented.
 
 ### Index scope
 
@@ -53,7 +53,7 @@ Message history's compound index already covers its workspace prefix, so the red
 
 References: [MongoDB partial indexes](https://www.mongodb.com/docs/manual/core/index-partial/), [TTL indexes](https://www.mongodb.com/docs/manual/core/index-ttl/).
 
-## Phase 2 modules
+## Core API and account modules
 
 - `config/env.js`: validates environment without leaking values; production requires HTTPS and Secure host-only cookies.
 - `config/database.js`: replica-set/sharded topology check and index initialization.
@@ -63,7 +63,14 @@ References: [MongoDB partial indexes](https://www.mongodb.com/docs/manual/core/i
 - `services/workspace.service.js`: authorization, transactions, list/search/counts, ownership, membership, leave, and related-record cleanup.
 - `services/invitation.service.js`: random 32-byte token, SHA-256 digest storage, expiry/revocation checks, reusable role-preserving acceptance.
 - `controllers` and `routes`: thin HTTP adapters, validation and route limits; disconnect stale socket sessions after logout/leave/deletion.
-- `sockets/index.js`: allowed-Origin handshake, cookie authentication, per-event validation and live authorization. Only workspace join/leave exist; document events are denied.
+- `sockets/index.js`: allowed-Origin handshake, cookie authentication, per-event validation and live authorization for workspace rooms, chat, file documents, Yjs updates, and awareness.
 - Client AuthContext: session loading and 401 handling, no token access/storage; protected routes preserve invitation navigation. Pages consume real API results; dialogs use native focus management and confirmation.
+
+## File, collaboration, chat, and execution modules
+
+- `services/file.service.js`: scoped file operations and revision-checked Yjs snapshot persistence.
+- `services/message.service.js`: membership-checked workspace chat history and writes.
+- `services/execution.service.js` and `execution-provider.js`: role-checked execution records and the bounded remote HTTP adapter.
+- `WorkspacePage` and `CodeEditor`: file tree, Monaco/Yjs binding, chat, and Run/output UI. Client state deduplicates REST responses with socket echoes by stable IDs.
 
 Session is an additional collection: random ID, userId, expiresAt with TTL. Expiry is enforced during reads even before the TTL worker deletes rows. WorkspaceMember.lastAccessedAt enables recent-workspace ordering. Revision writes used for concurrency intentionally do not update the workspace's visible modification timestamp.

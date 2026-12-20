@@ -9,8 +9,8 @@ const content = [
   'MONGODB_URI=mongodb://127.0.0.1:27018/codesync?replicaSet=rs0',
   `JWT_SECRET=${randomBytes(48).toString('hex')}`,
   'CLIENT_ORIGIN=http://localhost:5173',
-  'JUDGE0_URL=',
-  'JUDGE0_API_KEY=',
+  'EXECUTION_PROVIDER_URL=',
+  'EXECUTION_PROVIDER_TOKEN=',
   '',
 ].join('\n');
 try {

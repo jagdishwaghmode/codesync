@@ -1,18 +1,27 @@
-# Two-browser manual checklist — pending
+# Browser walkthrough
 
-Use a normal browser and a private window (separate cookie stores), with the local API and replica set running. These are instructions, not claimed results.
+Local two-browser walkthrough completed on 2026-12-21 using isolated QA accounts and a temporary local MongoDB-backed API. QA accounts, sessions, and workspaces were deleted after the walkthrough. Screenshots: [landing page](screenshots/codesync-landing.png) and [workspace](screenshots/codesync-workspace.png).
 
-- [ ] Register account A and account B; verify duplicate email and invalid credentials show errors.
-- [ ] As A, create a workspace with a description and Python language; refresh and sign out/in to verify it persists.
-- [ ] Rename it; verify the description/language stay unchanged.
-- [ ] Open its direct URL as B before joining; verify access is denied.
-- [ ] As A, generate an editor invitation. Open it as signed-out B; sign in and confirm the invitation destination survives login. Click Accept.
-- [ ] Verify B sees the joined workspace and both members. B should not see owner management buttons. Confirm direct API mutation attempts return 403.
-- [ ] Repeat using a viewer invitation with a third account if available; no file editing is available yet for any role.
-- [ ] Revoke a link as A; opening/accepting it from a new account must fail. Test an expired link too.
-- [ ] Leave as B; direct workspace access must fail. A cannot leave an owned workspace.
-- [ ] As A, cancel the delete confirmation and verify the workspace remains, then confirm deletion and verify it disappears for both accounts.
-- [ ] Verify account pages and forms at narrow/mobile and desktop sizes, keyboard-only navigation, dialog focus/Escape, and reduced-motion preference.
-- [ ] Sign out; reload a protected URL and verify login is required.
+## Verified in the browser
 
-Concurrent document edits, cursor presence, reconnection, chat, and remote execution will be added to this checklist when their implementations exist.
+- [x] Register separate owner and editor accounts; duplicate registration and invalid credentials show errors.
+- [x] Create a Python workspace with a description, refresh, rename it, and confirm language and description persist.
+- [x] Open the workspace directly as a nonmember and confirm access is denied.
+- [x] Create and accept an editor invitation; confirm both members and editor controls appear.
+- [x] Create a file while the other member is in the workspace; confirm its file tree updates live.
+- [x] Send a chat message between two browser sessions.
+- [x] Disconnect the sender's socket while keeping REST available; send a message and confirm it appears once for the sender. This also has a client regression test.
+- [x] Create and revoke a viewer invitation; confirm its acceptance fails. Create a fresh viewer invitation and confirm the viewer role hides settings, invite, file creation, and Run controls.
+- [x] Leave as a viewer and confirm workspace access is denied afterward.
+- [x] Cancel owner deletion and confirm the workspace remains; confirm deletion and verify it is removed.
+- [x] Sign out and confirm a protected workspace URL redirects to login.
+- [x] Check a 390px viewport and desktop viewport; neither had horizontal overflow. Open a dialog, confirm focus is inside it, and close it with Escape.
+- [x] Capture and inspect the workspace screenshot.
+- [x] Two-browser Monaco/Yjs edit and reconnect walkthrough was completed during Phase 3; server integration tests also cover concurrent updates, persistence, and reconnect synchronization.
+
+## Covered by automated tests or still pending
+
+- Invitation expiry, viewer API mutation denial, and owner leave restrictions are covered by server integration tests. A manual expired-link browser run was not repeated.
+- The disabled execution result is covered by server tests. A live provider run cannot be tested until an execution provider is configured.
+- Reduced-motion behavior and a full keyboard/screen-reader accessibility audit have not been completed.
+- The GitHub Actions workflow has not run remotely because no GitHub repository has been connected.

@@ -36,10 +36,21 @@ export function AuthProvider({ children }) {
       api.interceptors.response.eject(interceptor);
     };
   }, [attempt]);
+  useEffect(() => {
+    const changed = (event) => {
+      if (event.key === 'codesync:session') {
+        setLoading(true);
+        setAttempt((value) => value + 1);
+      }
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, []);
   async function signIn(mode, input) {
     const result = await api.post(`/auth/${mode}`, input);
     setError('');
     setUser(result.data.data);
+    localStorage.setItem('codesync:session', String(Date.now()));
   }
   async function logout() {
     try {
@@ -48,6 +59,7 @@ export function AuthProvider({ children }) {
       if (error.response?.status !== 401) throw error;
     }
     setUser(null);
+    localStorage.setItem('codesync:session', String(Date.now()));
   }
   return (
     <AuthContext.Provider

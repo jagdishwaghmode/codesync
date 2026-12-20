@@ -20,7 +20,13 @@
     "concurrently": "^9.2.1",
     "prettier": "3.10.3"
   },
+  "overrides": {
+    "monaco-editor": "$monaco-editor"
+  },
   "engines": {
     "node": ">=24.15.0 <25"
+  },
+  "dependencies": {
+    "monaco-editor": "0.53.0"
   }
 }

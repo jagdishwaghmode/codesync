@@ -48,6 +48,19 @@ export const invitation = z
 export const idParams = z.object({ id: objectId }).strict();
 export const revokeParams = z.object({ id: objectId, invitationId: objectId }).strict();
 export const tokenParams = z.object({ token }).strict();
+export const fileInput = z
+  .object({
+    parentId: objectId.nullable().default(null),
+    name: z.string().trim().min(1).max(120),
+    type: z.enum(['file', 'folder']),
+  })
+  .strict();
+export const fileParams = z.object({ fileId: objectId }).strict();
+export const renameInput = z.object({ name: z.string().trim().min(1).max(120) }).strict();
+export const chatMessage = z.object({ content: z.string().trim().min(1).max(2000) }).strict();
+export const executionInput = z
+  .object({ fileId: objectId, source: z.string().max(65536) })
+  .strict();
 export const empty = z.object({}).strict();
 export const listQuery = z
   .object({

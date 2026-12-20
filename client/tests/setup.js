@@ -2,6 +2,17 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+vi.mock('@monaco-editor/react', () => ({
+  default: () => null,
+  loader: { config: vi.fn() },
+}));
+vi.mock('monaco-editor/esm/vs/editor/editor.api.js', () => ({}));
+vi.mock('y-monaco', () => ({
+  MonacoBinding: class {
+    destroy() {}
+  },
+}));
+
 afterEach(cleanup);
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

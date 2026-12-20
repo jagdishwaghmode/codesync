@@ -12,6 +12,8 @@ const executionSchema = new mongoose.Schema(
       enum: ['queued', 'running', 'completed', 'failed', 'disabled'],
     },
     executionTime: { type: Number, min: 0 },
+    stdout: { type: String, maxlength: 20000, default: '' },
+    stderr: { type: String, maxlength: 20000, default: '' },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

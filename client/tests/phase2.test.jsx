@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthPage from '../src/pages/AuthPage';
 import Dashboard from '../src/pages/Dashboard';
 import JoinPage from '../src/pages/JoinPage';
+import WorkspacePage from '../src/pages/WorkspacePage';
 import WorkspaceForm from '../src/components/workspace/WorkspaceForm';
 import { ProtectedRoute } from '../src/App';
 import { api, getData } from '../src/services/api';
@@ -16,6 +17,15 @@ const auth = vi.hoisted(() => ({
   logout: vi.fn(),
   retry: vi.fn(),
 }));
+const socketMock = vi.hoisted(() => ({
+  connected: false,
+  on: vi.fn(),
+  off: vi.fn(),
+  emit: vi.fn(),
+  disconnect: vi.fn(),
+}));
+vi.mock('socket.io-client', () => ({ io: vi.fn(() => socketMock) }));
+vi.mock('../src/hooks/useDocument', () => ({ useDocument: () => null }));
 vi.mock('../src/context/AuthContext', () => ({
   useAuth: () => auth,
   AuthProvider: ({ children }) => children,
@@ -162,5 +172,136 @@ describe('workspace dashboard and dialogs (mocked API)', () => {
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Accept invitation' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('expired');
+  });
+});
+
+describe('workspace chat REST fallback (mocked API and socket)', () => {
+  it('shows a persisted message while disconnected and deduplicates its later socket echo', async () => {
+    auth.user = { id: 'user-1', username: 'Ada' };
+    socketMock.connected = false;
+    const message = {
+      id: 'message-1',
+      workspaceId: 'workspace-1',
+      sender: { username: 'Ada' },
+      content: 'Sent while offline',
+      createdAt: '2026-12-21T12:00:00.000Z',
+    };
+    getData.mockImplementation((path) => {
+      if (path.endsWith('/files') || path.endsWith('/messages') || path.endsWith('/members'))
+        return Promise.resolve([]);
+      return Promise.resolve({
+        id: 'workspace-1',
+        name: 'Test workspace',
+        defaultLanguage: 'javascript',
+        description: '',
+        role: 'owner',
+      });
+    });
+    api.post.mockResolvedValue({ data: { data: message } });
+
+    render(
+      <MemoryRouter initialEntries={['/workspaces/workspace-1']}>
+        <Routes>
+          <Route path="/workspaces/:id" element={<WorkspacePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Message' }), {
+      target: { value: message.content },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(message.content)).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith('/workspaces/workspace-1/messages', {
+      content: message.content,
+    });
+    const receive = socketMock.on.mock.calls.find(([event]) => event === 'chat:message')?.[1];
+    expect(receive).toBeTypeOf('function');
+    receive(message);
+    expect(screen.getAllByText(message.content)).toHaveLength(1);
+  });
+
+  it('adds files created by another workspace member without a reload', async () => {
+    auth.user = { id: 'user-1', username: 'Ada' };
+    getData.mockImplementation((path) => {
+      if (path.endsWith('/files') || path.endsWith('/messages') || path.endsWith('/members'))
+        return Promise.resolve([]);
+      return Promise.resolve({
+        id: 'workspace-1',
+        name: 'Test workspace',
+        defaultLanguage: 'javascript',
+        description: '',
+        role: 'editor',
+      });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/workspaces/workspace-1']}>
+        <Routes>
+          <Route path="/workspaces/:id" element={<WorkspacePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Team room' });
+    const receiveFile = socketMock.on.mock.calls.find(([event]) => event === 'file:changed')?.[1];
+    expect(receiveFile).toBeTypeOf('function');
+    await act(async () => {
+      receiveFile({
+        id: 'file-1',
+        workspaceId: 'workspace-1',
+        parentId: null,
+        name: 'live.js',
+        type: 'file',
+        language: 'javascript',
+      });
+    });
+    expect(document.querySelectorAll('.file-row button.file-open')).toHaveLength(1);
+  });
+
+  it('deduplicates a file event that arrives before its REST create response', async () => {
+    auth.user = { id: 'user-1', username: 'Ada' };
+    getData.mockImplementation((path) => {
+      if (path.endsWith('/files') || path.endsWith('/messages') || path.endsWith('/members'))
+        return Promise.resolve([]);
+      return Promise.resolve({
+        id: 'workspace-1',
+        name: 'Test workspace',
+        defaultLanguage: 'javascript',
+        description: '',
+        role: 'owner',
+      });
+    });
+    vi.spyOn(window, 'prompt').mockReturnValue('live.js');
+    let resolveCreate;
+    api.post.mockImplementationOnce(() => new Promise((resolve) => (resolveCreate = resolve)));
+
+    render(
+      <MemoryRouter initialEntries={['/workspaces/workspace-1']}>
+        <Routes>
+          <Route path="/workspaces/:id" element={<WorkspacePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Team room' });
+    fireEvent.click(screen.getByTitle('New file'));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const file = {
+      id: 'file-1',
+      workspaceId: 'workspace-1',
+      parentId: null,
+      name: 'live.js',
+      type: 'file',
+      language: 'javascript',
+    };
+    const receiveFile = socketMock.on.mock.calls.find(([event]) => event === 'file:changed')?.[1];
+    await act(async () => receiveFile(file));
+    await act(async () => resolveCreate({ data: { data: file } }));
+    await waitFor(() =>
+      expect(document.querySelectorAll('.file-row button.file-open')).toHaveLength(1),
+    );
+    vi.restoreAllMocks();
   });
 });
