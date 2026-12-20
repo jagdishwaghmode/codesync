@@ -27,8 +27,9 @@ describe('database index enforcement (real temporary MongoDB)', () => {
   it('rejects a second owner in the same workspace', async () => {
     const workspaceId = objectId();
     await WorkspaceMember.create({ workspaceId, userId: objectId(), role: 'owner' });
-    await expect(WorkspaceMember.create({ workspaceId, userId: objectId(), role: 'owner' }))
-      .rejects.toMatchObject({ code: 11000 });
+    await expect(
+      WorkspaceMember.create({ workspaceId, userId: objectId(), role: 'owner' }),
+    ).rejects.toMatchObject({ code: 11000 });
   });
 
   it('allows multiple editors and viewers alongside the owner', async () => {
@@ -49,26 +50,44 @@ describe('database index enforcement (real temporary MongoDB)', () => {
   it('still rejects duplicate membership even with a different role', async () => {
     const membership = { workspaceId: objectId(), userId: objectId() };
     await WorkspaceMember.create({ ...membership, role: 'editor' });
-    await expect(WorkspaceMember.create({ ...membership, role: 'viewer' }))
-      .rejects.toMatchObject({ code: 11000 });
+    await expect(WorkspaceMember.create({ ...membership, role: 'viewer' })).rejects.toMatchObject({
+      code: 11000,
+    });
   });
 
   it('rejects promoting another member while an owner exists', async () => {
     const workspaceId = objectId();
     await WorkspaceMember.create({ workspaceId, userId: objectId(), role: 'owner' });
-    const editor = await WorkspaceMember.create({ workspaceId, userId: objectId(), role: 'editor' });
-    await expect(WorkspaceMember.updateOne({ _id: editor._id }, { $set: { role: 'owner' } }))
-      .rejects.toMatchObject({ code: 11000 });
+    const editor = await WorkspaceMember.create({
+      workspaceId,
+      userId: objectId(),
+      role: 'editor',
+    });
+    await expect(
+      WorkspaceMember.updateOne({ _id: editor._id }, { $set: { role: 'owner' } }),
+    ).rejects.toMatchObject({ code: 11000 });
   });
 
   it('creates lookup indexes and retains invitation TTL without a redundant message index', async () => {
     const members = await WorkspaceMember.collection.indexes();
-    expect(members.some(({ key }) => key.userId === 1 && Object.keys(key)[0] === 'userId')).toBe(true);
+    expect(members.some(({ key }) => key.userId === 1 && Object.keys(key)[0] === 'userId')).toBe(
+      true,
+    );
     const invitations = await Invitation.collection.indexes();
-    expect(invitations.some(({ key }) => key.workspaceId === 1 && key.revokedAt === 1 && key.expiresAt === 1)).toBe(true);
-    expect(invitations.some(({ key, expireAfterSeconds }) => key.expiresAt === 1 && expireAfterSeconds === 0)).toBe(true);
+    expect(
+      invitations.some(
+        ({ key }) => key.workspaceId === 1 && key.revokedAt === 1 && key.expiresAt === 1,
+      ),
+    ).toBe(true);
+    expect(
+      invitations.some(
+        ({ key, expireAfterSeconds }) => key.expiresAt === 1 && expireAfterSeconds === 0,
+      ),
+    ).toBe(true);
     const messages = await Message.collection.indexes();
     expect(messages.some(({ key }) => key.workspaceId === 1 && key.createdAt === -1)).toBe(true);
-    expect(messages.some(({ key }) => key.workspaceId === 1 && Object.keys(key).length === 1)).toBe(false);
+    expect(messages.some(({ key }) => key.workspaceId === 1 && Object.keys(key).length === 1)).toBe(
+      false,
+    );
   });
 });

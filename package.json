@@ -2,15 +2,25 @@
   "name": "codesync",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["client", "server"],
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
     "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "build": "npm run build --workspace=client"
+    "build": "npm run build --workspace=client",
+    "db:dev": "npm run db:dev --workspace=server",
+    "setup": "node server/scripts/setup-env.js",
+    "format": "prettier --write client/src client/tests server/src server/tests server/scripts",
+    "format:check": "prettier --check client/src client/tests server/src server/tests server/scripts"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "^9.2.1",
+    "prettier": "3.10.3"
   },
-  "engines": { "node": ">=22.0.0" }
+  "engines": {
+    "node": ">=24.15.0 <25"
+  }
 }
