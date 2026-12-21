@@ -2,10 +2,12 @@ import { useCallback } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
 import { MonacoBinding } from 'y-monaco';
+import { useTheme } from '../../context/ThemeContext';
 
 loader.config({ monaco });
 
-export default function CodeEditor({ documentState, file, readOnly, theme = 'vs-dark' }) {
+export default function CodeEditor({ documentState, file, readOnly }) {
+  const { theme } = useTheme();
   const attach = useCallback(
     (editor) => {
       if (!documentState || !editor.getModel()) return undefined;
@@ -27,7 +29,7 @@ export default function CodeEditor({ documentState, file, readOnly, theme = 'vs-
         path={file.id}
         height="100%"
         language={file.language}
-        theme={theme}
+        theme={theme === 'dark' ? 'vs-dark' : 'vs'}
         onMount={attach}
         options={{
           readOnly,

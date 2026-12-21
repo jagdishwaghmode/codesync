@@ -12,6 +12,7 @@ A MERN workspace for pair programming, interviews, and shared development.
 - View workspace members, chat, and join a six-person video call in the shared Team room beside the editor.
 - Run code through an operator-configured remote execution provider. Without a provider, Run reports disabled and executes nothing locally.
 - Responsive landing, account, dashboard, workspace, invitation, and not-found screens.
+- Professional light interface with a saved dark mode choice; the code editor follows the selected mode.
 
 ## Run on Windows
 
@@ -122,7 +123,7 @@ See [known limitations](docs/KNOWN_LIMITATIONS.md). The [manual browser checklis
 
 ## Screenshots, demo, and submission
 
-Screenshots captured during the local browser walkthrough: [landing page](docs/screenshots/codesync-landing.png) and [workspace](docs/screenshots/codesync-workspace.png). A hosted demo is not available; run the application locally using the steps above. Production deployment needs HTTPS same-site client/API hosting, a MongoDB replica set, and an execution provider only if code execution is required.
+Screenshots captured during local browser walkthroughs: [landing page in light mode](docs/screenshots/codesync-landing.png) and [workspace in dark mode](docs/screenshots/codesync-workspace.png). A hosted demo is not available; run the application locally using the steps above. Production deployment needs HTTPS same-site client/API hosting, a MongoDB replica set, and an execution provider only if code execution is required.
 
 ## Credits
 

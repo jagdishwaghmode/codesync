@@ -3,6 +3,7 @@ import { Code2, LayoutGrid, LogOut, Settings, Terminal } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { errorMessage } from '../../services/api';
+import ThemeToggle from '../common/ThemeToggle';
 
 export function Logo() {
   return (
@@ -65,10 +66,13 @@ export default function Layout() {
           <span>
             Personal workspace <span className="slash">/</span> <strong>CodeSync</strong>
           </span>
-          <Link className="header-account" to="/settings">
-            <span className="avatar small">{user.username.slice(0, 1).toUpperCase()}</span>
-            {user.username}
-          </Link>
+          <div className="header-actions">
+            <ThemeToggle />
+            <Link className="header-account" to="/settings">
+              <span className="avatar small">{user.username.slice(0, 1).toUpperCase()}</span>
+              {user.username}
+            </Link>
+          </div>
         </header>
         <main className="page-content">
           <Outlet />

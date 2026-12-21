@@ -18,6 +18,7 @@ import WorkspacePage from './pages/WorkspacePage';
 import SettingsPage from './pages/SettingsPage';
 import LandingPage from './pages/LandingPage';
 import './styles.css';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 
 export function ProtectedRoute() {
   const { user, loading, error, retry } = useAuth();
@@ -27,7 +28,8 @@ export function ProtectedRoute() {
   return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname }} />;
 }
 
-export default function App() {
+function AppContent() {
+  const { theme } = useTheme();
   return (
     <BrowserRouter>
       <AuthProvider>
@@ -59,10 +61,22 @@ export default function App() {
         <Toaster
           position="bottom-right"
           toastOptions={{
-            style: { background: '#20222b', color: '#f4f4f5', border: '1px solid #353743' },
+            style: {
+              background: theme === 'light' ? '#ffffff' : '#20222b',
+              color: theme === 'light' ? '#172236' : '#f4f4f5',
+              border: `1px solid ${theme === 'light' ? '#dce3ed' : '#353743'}`,
+            },
           }}
         />
       </AuthProvider>
     </BrowserRouter>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }

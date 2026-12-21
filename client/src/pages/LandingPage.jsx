@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, FolderCode, ShieldCheck, Users } from 'lucide-react';
 import { Logo } from '../components/layout/Layout';
 import { useAuth } from '../context/AuthContext';
+import ThemeToggle from '../components/common/ThemeToggle';
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -9,10 +10,13 @@ export default function LandingPage() {
     <div className="landing">
       <header>
         <Logo />
-        <Link className="button secondary" to={user ? '/dashboard' : '/login'}>
-          {user ? 'Your dashboard' : 'Sign in'}
-          <ArrowRight size={16} />
-        </Link>
+        <div className="header-actions">
+          <ThemeToggle />
+          <Link className="button secondary" to={user ? '/dashboard' : '/login'}>
+            {user ? 'Your dashboard' : 'Sign in'}
+            <ArrowRight size={16} />
+          </Link>
+        </div>
       </header>
       <main>
         <span className="eyebrow">LESS FRICTION. MORE BUILDING.</span>

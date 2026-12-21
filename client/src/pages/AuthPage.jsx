@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../services/api';
 import { Logo } from '../components/layout/Layout';
 import { Loading } from '../components/common/Feedback';
+import ThemeToggle from '../components/common/ThemeToggle';
 
 export default function AuthPage({ mode }) {
   const register = mode === 'register';
@@ -71,6 +72,9 @@ export default function AuthPage({ mode }) {
         <small>CodeSync · Made for developers</small>
       </section>
       <section className="auth-form-side">
+        <div className="auth-theme-toggle">
+          <ThemeToggle />
+        </div>
         <div className="auth-form">
           <span className="eyebrow">LET’S GET STARTED</span>
           <h2>{register ? 'Create your account' : 'Welcome back'}</h2>
