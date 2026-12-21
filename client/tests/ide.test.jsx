@@ -18,7 +18,8 @@ const props = {
   workspaceId: 'workspace-1',
   activeFile: file,
   files: [file],
-  documentState: { text: { toString: () => "console.log('Hello')" } },
+  documentState: { text: { toString: () => '' } },
+  getSource: () => "console.log('Hello')",
   canEdit: true,
 };
 
@@ -66,6 +67,7 @@ describe('project IDE', () => {
         ...props,
         activeFile: jsonFile,
         documentState: { text: { toString: () => '{bad json' } },
+        getSource: () => '{bad json',
       }),
     );
     await act(async () => result.current.run());

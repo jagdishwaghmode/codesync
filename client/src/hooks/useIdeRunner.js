@@ -6,7 +6,14 @@ const welcome = [
   { kind: 'info', text: 'CodeSync project terminal. Type help for available commands.' },
 ];
 
-export function useIdeRunner({ workspaceId, activeFile, files, documentState, canEdit }) {
+export function useIdeRunner({
+  workspaceId,
+  activeFile,
+  files,
+  documentState,
+  canEdit,
+  getSource,
+}) {
   const [entries, setEntries] = useState(welcome);
   const [running, setRunning] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -39,7 +46,7 @@ export function useIdeRunner({ workspaceId, activeFile, files, documentState, ca
       setTab('terminal');
       return;
     }
-    const source = documentState.text.toString();
+    const source = getSource?.() ?? documentState.text.toString();
     const language = activeFile.language;
     const generation = generationRef.current;
     const emit = (kind, text) => {
@@ -134,7 +141,7 @@ export function useIdeRunner({ workspaceId, activeFile, files, documentState, ca
             'error',
             'Open the file in the editor first, then use cat or cat <open filename>.',
           );
-        else append('stdout', documentState.text.toString() || '(empty file)');
+        else append('stdout', (getSource?.() ?? documentState.text.toString()) || '(empty file)');
         break;
       case 'echo':
         append('stdout', args.join(' '));

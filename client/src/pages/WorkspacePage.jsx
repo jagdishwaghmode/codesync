@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import {
@@ -95,10 +95,21 @@ export default function WorkspacePage() {
   const { user } = useAuth();
   const [files, setFiles] = useState([]);
   const [activeFile, setActiveFile] = useState(null);
+  const editorRef = useRef(null);
   const [socket, setSocket] = useState(null);
   const documentState = useDocument(socket, activeFile, user);
   const canEdit = workspace?.role === 'owner' || workspace?.role === 'editor';
-  const ide = useIdeRunner({ workspaceId: id, activeFile, files, documentState, canEdit });
+  const ide = useIdeRunner({
+    workspaceId: id,
+    activeFile,
+    files,
+    documentState,
+    canEdit,
+    getSource: () =>
+      editorRef.current?.fileId === activeFile?.id && editorRef.current?.doc === documentState?.doc
+        ? editorRef.current.editor.getValue()
+        : documentState?.text.toString(),
+  });
   useEffect(() => {
     const connection = io({ withCredentials: true, transports: ['websocket'] });
     setSocket(connection);
@@ -347,7 +358,14 @@ export default function WorkspacePage() {
               </div>
             </div>
             {activeFile && documentState ? (
-              <CodeEditor documentState={documentState} file={activeFile} readOnly={!canEdit} />
+              <CodeEditor
+                documentState={documentState}
+                file={activeFile}
+                readOnly={!canEdit}
+                onEditorReady={(editor, fileId, doc) => {
+                  editorRef.current = { fileId, doc, editor };
+                }}
+              />
             ) : (
               <div className="editor-placeholder">
                 Choose a file to edit. Changes sync live with workspace members.

@@ -6,6 +6,8 @@ The workspace now includes a project terminal and restricted Preview panel. Java
 
 `npm.cmd test` passed **81 tests** (63 server, 18 client). `npm.cmd run lint`, `npm.cmd run format:check`, and `npm.cmd run build` passed. A real Edge browser smoke check confirmed JavaScript output, rejection of a network request from the runner, and termination of an infinite loop after five seconds. The build retains the existing Monaco bundle-size warning.
 
+A follow-up workspace check found that Run could read an empty or stale Yjs text object while Monaco showed edited source. Run and `cat` now read the visible Monaco model for the selected file, falling back to Yjs only before the editor mounts. The editor binding is replaced when the Yjs document changes, and `useDocument` does not return an entry for a different file/socket. The client regression test supplies visible Monaco source with an empty Yjs text object. A temporary-account browser walkthrough typed `console.log('Visible output')` in Monaco, clicked Run, and saw `Visible output` in Terminal. The temporary workspace and account were removed after the check.
+
 ## Workspace identity and video calls — 2026-12-21
 
 The two reported `Project1` screens referred to two separate workspace IDs: the database records show Jagu owns one and Ram owns the other. The workspace page now displays its owner name. Login/logout changes are broadcast to other tabs in the same browser profile so stale account headers refresh. Separate browser profiles are still required to keep two logins active at once.

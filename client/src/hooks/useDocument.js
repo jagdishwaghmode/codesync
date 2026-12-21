@@ -16,7 +16,7 @@ export function useDocument(socket, file, user) {
     if (!entry) {
       const doc = new Y.Doc();
       const provider = new SocketYProvider(socket, fileId, doc, user);
-      entry = { doc, provider, text: doc.getText('content'), refs: 0 };
+      entry = { fileId, socket, doc, provider, text: doc.getText('content'), refs: 0 };
       registry.set(fileId, entry);
     }
     entry.refs += 1;
@@ -30,5 +30,7 @@ export function useDocument(socket, file, user) {
       }
     };
   }, [fileId, socket, user]);
-  return documentState;
+  return documentState?.fileId === fileId && documentState?.socket === socket
+    ? documentState
+    : null;
 }
