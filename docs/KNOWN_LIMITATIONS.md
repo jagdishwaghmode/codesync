@@ -1,6 +1,6 @@
 # Known limitations — current MVP
 
-- Chat is implemented. Remote execution requires an operator-configured HTTPS provider; without one, Run records a disabled execution and runs nothing.
+- The project terminal is intentionally limited to workspace commands (`help`, `files`, `pwd`, `cat`, `run`, `clear`, `echo`). It does not expose this PC's shell, npm, Git, or a package manager to collaborators. JavaScript runs in an isolated browser worker with a five-second timeout; HTML/CSS preview blocks scripts and external resource loads; JSON can be validated. JSX modules and npm imports cannot run in the browser runner. Python, C, C++, and Java still require an operator-configured isolated execution provider; their API execution records are disabled without it. Very memory-heavy JavaScript can still slow or crash the browser tab.
 - The production client bundle currently includes a large Monaco/application chunk (about 3.1 MB before gzip); code splitting is a follow-up optimization.
 - Single Node process only. Socket rooms, active Yjs documents, and rate counters are in memory. Idle document entries are flushed and evicted; distributed deployment still needs a shared Socket.IO adapter/store and coordinated collaboration persistence.
 - Video calls use browser WebRTC with a public STUN server and a six-connection room limit. Some restrictive networks need an operator-configured TURN relay; none is bundled. Camera and microphone access requires browser permission and localhost or HTTPS.

@@ -238,27 +238,112 @@
   padding: 6px 9px;
   font-size: 11px;
 }
-.execution-output {
-  max-height: 190px;
-  overflow: auto;
-  padding: 10px 14px;
-  border-top: 1px solid #292a32;
-  background: #111217;
+.ide-panel {
+  min-width: 0;
+  border-top: 1px solid #30313c;
+  background: #14161c;
+}
+.ide-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid #30313c;
+}
+.ide-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #9ea6b6;
   font-size: 11px;
 }
-.execution-output > div {
-  display: flex;
-  justify-content: space-between;
-  color: #a9a3be;
+.ide-tabs button[aria-selected='true'] {
+  border-bottom-color: #a294fa;
+  color: #e5e7ef;
 }
-.execution-output pre {
-  margin: 8px 0 0;
-  color: #d0e2ca;
+.ide-tabs .ide-clear {
+  align-self: center;
+  margin-left: 0;
+  padding: 6px;
+  border-radius: 5px;
+}
+.ide-tabs .ide-clear:hover {
+  background: #ffffff12;
+}
+.ide-panel-note {
+  margin-left: auto;
+  color: #888f9f;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.ide-terminal {
+  display: flex;
+  flex-direction: column;
+  height: 205px;
+  font-family: Consolas, 'Courier New', monospace;
+}
+.ide-terminal-output {
+  flex: 1;
+  overflow: auto;
+  padding: 11px 14px;
+}
+.ide-terminal-output pre {
+  margin: 0 0 5px;
+  color: #d8dfeb;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.execution-output .execution-error {
-  color: #ff9b9b;
+.ide-terminal-output .terminal-command {
+  color: #a99bff;
+}
+.ide-terminal-output .terminal-error,
+.ide-terminal-output .terminal-stderr {
+  color: #ffabb3;
+}
+.ide-terminal-output .terminal-info {
+  color: #97a6bd;
+}
+.ide-terminal-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 14px 8px;
+  border-top: 1px solid #30313c;
+  color: #a99bff;
+}
+.ide-terminal-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #d8dfeb;
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+}
+.ide-preview {
+  display: grid;
+  place-items: center;
+  height: 205px;
+  background: #fff;
+  color: #526176;
+  font-size: 12px;
+}
+.ide-preview iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
 }
 .workspace-rail {
   display: grid;
@@ -1555,19 +1640,6 @@
 :root[data-theme='light'] .editor-canvas {
   background: #fff;
 }
-:root[data-theme='light'] .execution-output {
-  background: #f8fafd;
-  border-color: #dce3ed;
-}
-:root[data-theme='light'] .execution-output > div {
-  color: #5d6a7d;
-}
-:root[data-theme='light'] .execution-output pre {
-  color: #215938;
-}
-:root[data-theme='light'] .execution-output .execution-error {
-  color: #a22632;
-}
 :root[data-theme='light'] .video-empty {
   background: #f3f6fa;
   color: #5d6a7d;
@@ -1607,10 +1679,49 @@
 :root[data-theme='light'] :is(.empty-state, .error-state, .loading, .editor-coming) {
   color: #5d6a7d;
 }
+:root[data-theme='light'] .ide-panel {
+  background: #f8fafd;
+  border-color: #dce3ed;
+}
+:root[data-theme='light'] :is(.ide-tabs, .ide-terminal-input) {
+  border-color: #dce3ed;
+}
+:root[data-theme='light'] .ide-tabs button {
+  color: #5d6a7d;
+}
+:root[data-theme='light'] .ide-tabs button[aria-selected='true'] {
+  color: #2455ad;
+  border-bottom-color: #315eb7;
+}
+:root[data-theme='light'] .ide-tabs .ide-clear:hover {
+  background: #e8eef8;
+}
+:root[data-theme='light'] .ide-panel-note,
+:root[data-theme='light'] .ide-terminal-output .terminal-info {
+  color: #69778a;
+}
+:root[data-theme='light'] .ide-terminal-output pre,
+:root[data-theme='light'] .ide-terminal-input input {
+  color: #26364d;
+}
+:root[data-theme='light'] .ide-terminal-output .terminal-command,
+:root[data-theme='light'] .ide-terminal-input {
+  color: #2455ad;
+}
+:root[data-theme='light'] .ide-terminal-output .terminal-error,
+:root[data-theme='light'] .ide-terminal-output .terminal-stderr {
+  color: #a22632;
+}
 
 @media (max-width: 600px) {
   .header-actions {
     gap: 8px;
+  }
+  .ide-panel-note {
+    display: none;
+  }
+  .ide-tabs .ide-clear {
+    margin-left: auto;
   }
   .theme-toggle span {
     display: none;

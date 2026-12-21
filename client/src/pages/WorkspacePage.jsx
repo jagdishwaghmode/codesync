@@ -19,8 +19,10 @@ import Dialog from '../components/common/Dialog';
 import WorkspaceForm, { languages } from '../components/workspace/WorkspaceForm';
 import InviteDialog from '../components/workspace/InviteDialog';
 import CodeEditor from '../components/editor/CodeEditor';
+import IdePanel from '../components/editor/IdePanel';
 import VideoCall from '../components/workspace/VideoCall';
 import { useDocument } from '../hooks/useDocument';
+import { useIdeRunner } from '../hooks/useIdeRunner';
 import { useAuth } from '../context/AuthContext';
 
 function upsertFile(files, file) {
@@ -85,8 +87,6 @@ export default function WorkspacePage() {
   const [messages, setMessages] = useState([]);
   const [messageDraft, setMessageDraft] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
-  const [execution, setExecution] = useState(null);
-  const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [dialog, setDialog] = useState('');
@@ -98,6 +98,7 @@ export default function WorkspacePage() {
   const [socket, setSocket] = useState(null);
   const documentState = useDocument(socket, activeFile, user);
   const canEdit = workspace?.role === 'owner' || workspace?.role === 'editor';
+  const ide = useIdeRunner({ workspaceId: id, activeFile, files, documentState, canEdit });
   useEffect(() => {
     const connection = io({ withCredentials: true, transports: ['websocket'] });
     setSocket(connection);
@@ -223,22 +224,6 @@ export default function WorkspacePage() {
       setSendingMessage(false);
     }
   }
-  async function runActiveFile() {
-    if (!activeFile || !documentState || running) return;
-    setRunning(true);
-    setExecution(null);
-    try {
-      const { data } = await api.post(`/workspaces/${id}/executions`, {
-        fileId: activeFile.id,
-        source: documentState.text.toString(),
-      });
-      setExecution(data.data);
-    } catch (failure) {
-      toast.error(errorMessage(failure));
-    } finally {
-      setRunning(false);
-    }
-  }
   useEffect(() => {
     const controller = new AbortController();
     setWorkspace(null);
@@ -352,11 +337,11 @@ export default function WorkspacePage() {
                 {canEdit && (
                   <button
                     className="button primary run-button"
-                    disabled={!documentState || running}
-                    onClick={runActiveFile}
+                    disabled={!documentState || ide.running}
+                    onClick={() => ide.run()}
                   >
                     <Play size={14} />
-                    {running ? 'Running…' : 'Run'}
+                    {ide.running ? 'Running…' : 'Run'}
                   </button>
                 )}
               </div>
@@ -368,16 +353,7 @@ export default function WorkspacePage() {
                 Choose a file to edit. Changes sync live with workspace members.
               </div>
             )}
-            {execution && (
-              <section className="execution-output" aria-live="polite">
-                <div>
-                  <strong>Run {execution.status}</strong>
-                  {execution.executionTime != null && <span>{execution.executionTime} ms</span>}
-                </div>
-                {execution.stdout && <pre>{execution.stdout}</pre>}
-                {execution.stderr && <pre className="execution-error">{execution.stderr}</pre>}
-              </section>
-            )}
+            <IdePanel ide={ide} />
           </div>
         </section>
         <div className="workspace-rail">

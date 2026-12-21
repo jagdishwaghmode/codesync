@@ -10,7 +10,7 @@ A MERN workspace for pair programming, interviews, and shared development.
 - Create, search, filter, rename, and delete workspaces; invite editors and viewers through expiring, revocable links.
 - Manage nested files and folders; edit files in Monaco with Yjs collaboration, reconnect synchronization, and cursor awareness.
 - View workspace members, chat, and join a six-person video call in the shared Team room beside the editor.
-- Run code through an operator-configured remote execution provider. Without a provider, Run reports disabled and executes nothing locally.
+- Use the built-in project terminal to inspect files and run JavaScript in an isolated browser worker. Preview HTML/CSS and validate JSON locally. Python, C, C++, and Java can use an operator-configured isolated execution provider.
 - Responsive landing, account, dashboard, workspace, invitation, and not-found screens.
 - Professional light interface with a saved dark mode choice; the code editor follows the selected mode.
 
@@ -51,7 +51,7 @@ Open **http://localhost:5173**. Use `localhost` consistently: `127.0.0.1` is a d
 4. Open a file and edit in Monaco. Invite another account with **Invite** and share the generated link. The invitee signs in, accepts the invitation, and joins with the selected editor or viewer role.
 5. Members can chat in the workspace. Editors and owners can edit files; viewers can read. File changes and document edits sync to other connected members.
 6. Open the **Team room** beside the editor, select **Join call**, and allow camera/microphone access. Other members open the **same workspace** and join there. Each member can mute, turn off the camera, or leave. The call supports up to six connections; chat stays in the same panel.
-7. **Run** sends source to the configured remote execution provider. With no provider configured, CodeSync records a `disabled` run and executes nothing locally.
+7. Open a `.js` file, enter `console.log('Hello, CodeSync!')`, and select **Run**. Output appears in the **Terminal** below the editor. Type `help` there for project commands. HTML/CSS files open a restricted **Preview**; JSON files are validated. Python, C, C++, and Java require a separate isolated execution provider.
 8. Use **Account** to sign out. Owners delete a workspace; editors and viewers can leave it.
 
 Use two separate browser profiles (for example, a normal window and a private window) to try invitations, roles, live editing, and chat with different accounts.
@@ -70,7 +70,7 @@ Separate processes are also available with `npm.cmd run dev --workspace=client` 
 | `NODE_ENV`                                           | Production enforces HTTPS origin and Secure `__Host-` cookies                                                                                          |
 | `PORT`                                               | API listen port, default 5000                                                                                                                          |
 | `VITE_API_URL`                                       | Optional client API base including `/api`; defaults to `/api`                                                                                          |
-| `EXECUTION_PROVIDER_URL`, `EXECUTION_PROVIDER_TOKEN` | Optional remote runner URL and bearer token. Must be set together. Production requires HTTPS. Without them, Run reports disabled and executes nothing. |
+| `EXECUTION_PROVIDER_URL`, `EXECUTION_PROVIDER_TOKEN` | Optional isolated runner URL and bearer token for Python, C, C++, and Java. Must be set together. Production requires HTTPS. JavaScript, HTML/CSS preview, and JSON validation work without these. |
 
 Deploy client/API on the same site with HTTPS. Cookies are httpOnly, SameSite=Lax, host-only, and Secure in production. Cross-site hosting is not supported by this configuration. The application does not blindly trust proxy forwarding headers; rate limits use the immediate peer IP until a deployment-specific proxy policy is configured.
 
@@ -117,13 +117,13 @@ The [Code0 activity log](docs/CODE0_USAGE.md) records the supplied reviews, inde
 
 ## Security and limitations
 
-REST mutations require the exact configured Origin; Socket.IO handshakes require it as well. Unknown request fields are rejected, password hashes and session tokens are omitted from JSON, credentials use cookies, and authorization is repeated on every supported socket event. Workspace mutations use a shared transactional write to serialize membership, invitation, and deletion races. Rate limits and size limits apply. Remote arbitrary code execution is not implemented; the app never runs user source locally.
+REST mutations require the exact configured Origin; Socket.IO handshakes require it as well. Unknown request fields are rejected, password hashes and session tokens are omitted from JSON, credentials use cookies, and authorization is repeated on every supported socket event. Workspace mutations use a shared transactional write to serialize membership, invitation, and deletion races. Rate limits and size limits apply. JavaScript runs in a sandboxed browser worker with a five-second limit, bounded output, and no access to the app origin or this PC's shell. The API never runs user source in its own process.
 
 See [known limitations](docs/KNOWN_LIMITATIONS.md). The [manual browser checklist](docs/MANUAL_TEST_CHECKLIST.md) records completed checks and the few provider-dependent checks that cannot run without an execution provider.
 
 ## Screenshots, demo, and submission
 
-Screenshots captured during local browser walkthroughs: [landing page in light mode](docs/screenshots/codesync-landing.png) and [workspace in dark mode](docs/screenshots/codesync-workspace.png). A hosted demo is not available; run the application locally using the steps above. Production deployment needs HTTPS same-site client/API hosting, a MongoDB replica set, and an execution provider only if code execution is required.
+Screenshots captured during local browser walkthroughs: [landing page in light mode](docs/screenshots/codesync-landing.png) and [workspace in dark mode](docs/screenshots/codesync-workspace.png). A hosted demo is not available; run the application locally using the steps above. Production deployment needs HTTPS same-site client/API hosting and a MongoDB replica set. An execution provider is needed only for Python, C, C++, and Java.
 
 ## Credits
 

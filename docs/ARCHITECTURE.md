@@ -17,7 +17,7 @@ flowchart LR
 
 Each opened file maps to its own Yjs document and Socket.IO room: `document:<fileId>`. Clients exchange binary Yjs updates and state vectors, never whole-text replacements. On join, the server sends the differential update produced from the stored snapshot and client state vector; it relays only authorized editor updates. Awareness data is ephemeral and scoped to the file room. The server debounces snapshot writes and flushes pending snapshots during orderly shutdown. Yjs merges concurrent operations deterministically, so independent edits converge without one client overwriting another.
 
-File create and rename events update all connected workspace file trees; recursive deletion removes matching tree entries and active document state. Chat messages persist over HTTP and broadcast over the authenticated workspace room. Execution records go through a configured remote provider adapter or return a persisted disabled status when no provider is configured.
+File create and rename events update all connected workspace file trees; recursive deletion removes matching tree entries and active document state. Chat messages persist over HTTP and broadcast over the authenticated workspace room. JavaScript execution, HTML/CSS preview, and JSON validation run in the browser IDE panel. Python, C, C++, and Java execution records go through a configured remote provider adapter or return a persisted disabled status when no provider is configured.
 
 ## Database review decisions (Code0 checkpoint 1)
 

@@ -34,7 +34,7 @@ HTTP handles durable actions such as creating a workspace, updating files, and s
 
 Yjs is a CRDT library: it merges operations using stable identities so concurrent edits converge. Monaco binds to one Yjs document per file. Clients exchange state vectors and missing binary updates on reconnection. Awareness carries transient remote presence, separate from durable document snapshots. Socket.IO revalidates the session and workspace role on each event; the server stores revision-checked snapshots in MongoDB. File changes and chat are delivered to connected workspace members.
 
-Execution uses a replaceable remote HTTP provider adapter with bounded requests, a timeout, and output limits. User code never runs in the API process or a local shell. Provider credentials and errors stay behind the API. Until a provider is configured, Run returns an honest disabled result; the UI does not simulate execution.
+The browser IDE runs JavaScript in a sandboxed worker, previews HTML/CSS without scripts or external requests, and validates JSON. The project terminal exposes only workspace commands; it cannot access the host shell. Python, C, C++, and Java use a replaceable remote HTTP provider adapter with bounded requests, a timeout, and output limits. User code never runs in the API process or a local shell. Provider credentials and errors stay behind the API.
 
 ## Tests and trade-offs
 

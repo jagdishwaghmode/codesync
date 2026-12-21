@@ -1,5 +1,11 @@
 # Verification report
 
+## Browser IDE and project terminal — 2026-12-21
+
+The workspace now includes a project terminal and restricted Preview panel. JavaScript runs in a sandboxed browser worker; HTML/CSS preview and JSON validation work without a remote provider. Python, C, C++, and Java still use the optional isolated provider. The terminal's workspace commands do not expose the host shell.
+
+`npm.cmd test` passed **81 tests** (63 server, 18 client). `npm.cmd run lint`, `npm.cmd run format:check`, and `npm.cmd run build` passed. A real Edge browser smoke check confirmed JavaScript output, rejection of a network request from the runner, and termination of an infinite loop after five seconds. The build retains the existing Monaco bundle-size warning.
+
 ## Workspace identity and video calls — 2026-12-21
 
 The two reported `Project1` screens referred to two separate workspace IDs: the database records show Jagu owns one and Ram owns the other. The workspace page now displays its owner name. Login/logout changes are broadcast to other tabs in the same browser profile so stale account headers refresh. Separate browser profiles are still required to keep two logins active at once.
